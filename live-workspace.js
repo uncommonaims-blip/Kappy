@@ -1,3 +1,4 @@
+import {mountCommunicationCoach} from './communication-guardian.js';
 import {mountTeamNotifications} from './team-notifications.js';
 import { mountWorkRecords } from "./work-records.js";
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
@@ -187,7 +188,7 @@ export function mountLiveWorkspace(client, host, user) {
       const chatError=el('p');chatError.className='kappy-chat-error';chatError.setAttribute('role','status');messages.append(chatError);
       const mf=el('form');mf.className='kappy-chat-compose';
       const body=el('textarea');body.required=true;body.maxLength=5000;body.rows=2;body.placeholder='Message the care team…';body.setAttribute('aria-label','Type a message');
-      const send=el('button','Send ➤');send.type='submit';mf.append(body,send);messages.append(mf);
+      const send=el('button','Send ➤');send.type='submit';mf.append(body,send);messages.append(mf);mountCommunicationCoach(mf,body);
       const seenMessages=new Set();
       const renderChat=(records)=>{
         conversation.replaceChildren();seenMessages.clear();
