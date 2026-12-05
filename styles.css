@@ -305,3 +305,45 @@
 #kappy-app .account-menu:not([open]) .auth-bar{display:none!important}
 #kappy-app .account-menu .auth-bar #auth-status{display:block;font-size:12px;overflow-wrap:anywhere;color:#52695b}
 #kappy-app .account-menu .auth-bar button:not([hidden]){width:100%;text-align:left;min-height:44px}
+
+/* Kappy branded sprite atlas */
+.kappy-sprite{display:inline-block;flex:none;width:var(--sprite-size,32px);height:var(--sprite-size,32px);background-image:url('./assets/kappy-sprt.png');background-size:800% 400%;background-repeat:no-repeat;vertical-align:middle}
+.kappy-sprite[data-icon="home"]{background-position:0% 0%}
+.kappy-sprite[data-icon="calendar"]{background-position:14.285714285714285% 0%}
+.kappy-sprite[data-icon="messages"]{background-position:28.57142857142857% 0%}
+.kappy-sprite[data-icon="care-notes"]{background-position:42.857142857142854% 0%}
+.kappy-sprite[data-icon="hours"]{background-position:57.14285714285714% 0%}
+.kappy-sprite[data-icon="team"]{background-position:71.42857142857143% 0%}
+.kappy-sprite[data-icon="menu"]{background-position:85.71428571428571% 0%}
+.kappy-sprite[data-icon="settings"]{background-position:100% 0%}
+.kappy-sprite[data-icon="notifications"]{background-position:0% 33.33333333333333%}
+.kappy-sprite[data-icon="account"]{background-position:14.285714285714285% 33.33333333333333%}
+.kappy-sprite[data-icon="sign-out"]{background-position:28.57142857142857% 33.33333333333333%}
+.kappy-sprite[data-icon="add"]{background-position:42.857142857142854% 33.33333333333333%}
+.kappy-sprite[data-icon="search"]{background-position:57.14285714285714% 33.33333333333333%}
+.kappy-sprite[data-icon="filter"]{background-position:71.42857142857143% 33.33333333333333%}
+.kappy-sprite[data-icon="more"]{background-position:85.71428571428571% 33.33333333333333%}
+.kappy-sprite[data-icon="back"]{background-position:100% 33.33333333333333%}
+.kappy-sprite[data-icon="forward"]{background-position:0% 66.66666666666666%}
+.kappy-sprite[data-icon="external-link"]{background-position:14.285714285714285% 66.66666666666666%}
+.kappy-sprite[data-icon="edit"]{background-position:28.57142857142857% 66.66666666666666%}
+.kappy-sprite[data-icon="attachment"]{background-position:42.857142857142854% 66.66666666666666%}
+.kappy-sprite[data-icon="image"]{background-position:57.14285714285714% 66.66666666666666%}
+.kappy-sprite[data-icon="camera"]{background-position:71.42857142857143% 66.66666666666666%}
+.kappy-sprite[data-icon="microphone"]{background-position:85.71428571428571% 66.66666666666666%}
+.kappy-sprite[data-icon="info"]{background-position:100% 66.66666666666666%}
+.kappy-sprite[data-icon="help"]{background-position:0% 100%}
+.kappy-sprite[data-icon="complete"]{background-position:14.285714285714285% 100%}
+.kappy-sprite[data-icon="warning"]{background-position:28.57142857142857% 100%}
+.kappy-sprite[data-icon="status"]{background-position:42.857142857142854% 100%}
+.kappy-sprite[data-icon="verified"]{background-position:57.14285714285714% 100%}
+.kappy-sprite[data-icon="favorite"]{background-position:71.42857142857143% 100%}
+.kappy-sprite[data-icon="people"]{background-position:85.71428571428571% 100%}
+#live-workspace .kappy-live-nav button{display:flex!important;align-items:center;justify-content:center;min-width:0;flex:1;padding:4px!important;min-height:48px;background:transparent;border:1px solid transparent;border-radius:12px}
+#live-workspace .kappy-live-nav button.active{background:#dcebdc!important;border-color:#83a47b!important;box-shadow:inset 0 -3px #174737}
+#live-workspace .kappy-live-nav .kappy-sprite{--sprite-size:40px}
+#live-workspace .kappy-home-choice .kappy-sprite{--sprite-size:64px}
+#live-workspace .kappy-page-heading{display:flex;align-items:center;gap:8px;margin:8px 0 12px;font-size:1.2rem}
+#live-workspace .kappy-page-heading .kappy-sprite{--sprite-size:36px}
+#kappy-app .account-links button,#kappy-app #google-logout{display:flex;align-items:center;gap:8px}
+#kappy-app .account-links .kappy-sprite,#kappy-app #google-logout .kappy-sprite{--sprite-size:28px}
