@@ -11,10 +11,15 @@ Deno.serve(async(req)=>{
  const user=await userResponse.json();
  if(Deno.env.get("KAPPY_AI_ENABLED")!=="true"||!Deno.env.get("KAPPY_AI_TEST_USER")||user.id!==Deno.env.get("KAPPY_AI_TEST_USER"))return reply({error:"AI pilot disabled"},403);
  const key=Deno.env.get("KAPPY_AI_KEY"),model=Deno.env.get("KAPPY_AI_MODEL");
- if(!key||!model)return reply({error:"Provider not configured"},503);
+ if(!key||model!=="gpt-4.1-mini")return reply({error:"Provider not configured"},503);
  // Only fixed synthetic examples until privacy and durable quota controls are reviewed.
  const body=await req.json().catch(()=>null);
  if(body?.action!=="synthetic_coach_test")return reply({error:"Only synthetic tests supported"},400);
+ const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ if(!service)return reply({error:"Quota unavailable"},503);
+ const quota=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/rpc/kappy_reserve_ai_pilot",{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:"{}"}).catch(()=>null);
+ if(!quota?.ok)return reply({error:"Quota unavailable"},503);
+ if(await quota.json()!==true)return reply({error:"Pilot request limit reached"},429);
  const example="You never listen to anyone. Could we agree on a consistent handover checklist?";
  try{
  const response=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,messages:[{role:"system",content:"Offer concise private communication coaching. Preserve legitimate concerns, avoid judgments, suggest observable facts and actionable requests. Never decide truth or discipline."},{role:"user",content:example}],max_completion_tokens:300}),signal:AbortSignal.timeout(15000)});
