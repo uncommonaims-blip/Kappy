@@ -14,7 +14,7 @@ const supabase=createClient("https://qswyqcbunrdsiyyltdct.supabase.co","sb_publi
 const splash=document.getElementById("splash"),app=document.getElementById("kappy-app");
 const splashStatus=document.getElementById("splash-status"),splashGoogle=document.getElementById("splash-google"),splashEnter=document.getElementById("splash-enter");
 const status=document.getElementById("auth-status"),login=document.getElementById("google-login"),logout=document.getElementById("google-logout");
-let entered=false,entryPending=false;
+let entered=false,entryPending=false,authKnown=false;const destinations=["home","calendar","messages","wellbeing","people"];let pending=sessionStorage.getItem("kappy-splash-destination");if(!destinations.includes(pending))pending=null;window.kappySplashNavigate=(tab)=>{if(!destinations.includes(tab))return;pending=tab;entryPending=!authKnown;sessionStorage.setItem("kappy-splash-destination",tab);routePending()};function routePending(){if(!pending||!authKnown)return;if(!splashEnter.hidden){const tab=pending;pending=null;sessionStorage.removeItem("kappy-splash-destination");liveHost.dataset.initialTab=tab;enter();liveHost.querySelector(`[data-live-tab="${tab}"]`)?.click()}else if(!splashGoogle.hidden&&!splashGoogle.disabled)startLogin()}
 let mountedUserId=null;
 const invite=new URLSearchParams(location.search).get('invite');
 if(invite&&/^[0-9a-f-]{36}$/i.test(invite))sessionStorage.setItem('kappy-invite',invite);
@@ -38,7 +38,7 @@ function enter(){if(entered)return;entered=true;app.hidden=false;splash.classLis
 splashEnter.addEventListener("click",enter);
 remember.addEventListener("change",()=>{const existing=storage.getItem(authKey);localStorage.setItem(preferenceKey,String(remember.checked));if(existing)storage.setItem(authKey,existing)});
 function show(session){
- const user=session?.user;
+ authKnown=true;const user=session?.user;
  const chosen=user?.user_metadata?.kappy_display_name?.trim();
  window.kappySetAccountName?.(chosen||"");
  if((user&&chosen?user.id:null)!==mountedUserId){mountedUserId=user&&chosen?user.id:null;const current=mountedUserId;setTimeout(()=>{if(current===mountedUserId)mountLiveWorkspace(supabase,liveHost,current?user:null)},0)}
@@ -48,8 +48,9 @@ function show(session){
  status.textContent=user?"Signed in: "+(user.email||"Google account"):"Not signed in";
  splashStatus.textContent=user?(chosen?"Welcome back, "+chosen+"!":"Let’s get acquainted"):"Welcome to Kappy";
  splashGoogle.hidden=!!user;splashEnter.hidden=!user||!chosen;
- // Entry is explicit via splash navigation; never auto-advance.
- if(!user){entered=false;entryPending=false;app.hidden=true;splash.hidden=false;splash.classList.remove("dismissed")}
+ // Resume only a destination explicitly selected by the user.
+ if(!user){entered=false;app.hidden=true;splash.hidden=false;splash.classList.remove("dismissed")}
+ if(user&&chosen&&pending)routePending();else if(!user&&pending&&entryPending){entryPending=false;routePending()}
 }
 async function startLogin(){
  login.disabled=true;splashGoogle.disabled=true;
@@ -59,10 +60,11 @@ async function startLogin(){
 }
 login.addEventListener("click",startLogin);splashGoogle.addEventListener("click",startLogin);
 logout.addEventListener("click",async()=>{
- logout.disabled=true;
+ pending=null;sessionStorage.removeItem("kappy-splash-destination");logout.disabled=true;
  const {error}=await supabase.auth.signOut();
  if(error)status.textContent="Sign-out failed: "+error.message;
  logout.disabled=false;
 });
+window.dispatchEvent(new Event("kappy-auth-ready"));
 supabase.auth.onAuthStateChange((_event,session)=>show(session));
 supabase.auth.getSession().then(({data,error})=>{if(error){splashStatus.textContent="Session error: "+error.message;splashGoogle.hidden=false}else show(data.session)}).catch(e=>{splashStatus.textContent="Authentication unavailable: "+e.message;splashGoogle.hidden=false});
