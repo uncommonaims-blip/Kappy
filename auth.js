@@ -48,7 +48,7 @@ function show(session){
  status.textContent=user?"Signed in: "+(user.email||"Google account"):"Not signed in";
  splashStatus.textContent=user?(chosen?"Welcome back, "+chosen+"!":"Let’s get acquainted"):"Welcome to Kappy";
  splashGoogle.hidden=!!user;splashEnter.hidden=!user||!chosen;
- if(user&&chosen&&!entered&&!entryPending){entryPending=true;setTimeout(()=>{entryPending=false;if(splashEnter.hidden===false)enter()},1900)}
+ // Entry is explicit via splash navigation; never auto-advance.
  if(!user){entered=false;entryPending=false;app.hidden=true;splash.hidden=false;splash.classList.remove("dismissed")}
 }
 async function startLogin(){
