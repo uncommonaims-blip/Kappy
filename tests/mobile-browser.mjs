@@ -14,10 +14,12 @@ try{
   await page.locator('#splash').waitFor({state:'visible'});
   assert.equal(await page.locator('#kappy-app').isVisible(),false,'calendar is gated by splash');
   assert.equal(await page.locator('#stay-signed-in').isChecked(),true,'remember-me defaults on');
-  await page.locator('.splash-wordmark').waitFor({state:'visible'});
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.splash-wordmark')).opacity==='1');
-  assert.ok(await page.locator('.splash-heart .heart-left').count()===1,'first animated heart exists');
-  assert.ok(await page.locator('.splash-heart .heart-right').count()===1,'second animated heart exists');
+  assert.equal(await page.locator('.splash-heart').count(),0,'legacy heart removed');
+  assert.equal(await page.locator('#splash-video').getAttribute('src'),'./assets/kappy-splash.mp4');
+  assert.equal(await page.locator('#art-start').getAttribute('aria-label'),'Get Started');
+  assert.equal(await page.locator('#art-login').getAttribute('aria-label'),'Sign In');
+  await page.waitForTimeout(2200);
+  assert.equal(await page.locator('#kappy-app').isVisible(),false,'splash does not advance without input');
   // The existing calendar suite tests touch behavior, not third-party OAuth.
   // Expose the demo UI ONLY inside this Playwright browser context; production
   // still requires a valid Supabase session to reveal the app.
