@@ -10,7 +10,7 @@ export function mountLiveWorkspace(client, host, user) {
   root.className='card';
   root.setAttribute('aria-label','Live care team workspace');
   host.append(root);
-  let teamId=null, channel='general', activeTab='home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
+  let teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
   const message=text=>{const p=el('p',text);p.setAttribute('role','status');return p};
   async function call(promise){const {data,error}=await promise;if(error)throw error;return data}
@@ -47,7 +47,7 @@ export function mountLiveWorkspace(client, host, user) {
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;content.append(pane);panes[id]=pane;
       }
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
-      activate();
+      if(host.dataset.initialTab){activeTab=host.dataset.initialTab;delete host.dataset.initialTab}activate();
       // Four clear entry points, with the existing live screens one tap away.
       const home=panes.home;
       const intro=el('section');intro.className='kappy-home-intro';
