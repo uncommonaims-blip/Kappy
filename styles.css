@@ -295,3 +295,13 @@
 #live-workspace .kappy-chat-compose{flex-wrap:wrap;align-items:center}
 #live-workspace .kappy-chat-compose textarea{flex:1 1 65%;min-height:48px}
 #live-workspace .kappy-chat-compose>details{flex-basis:100%;margin:0;padding:4px 0;background:transparent;border:0;font-size:.8rem}
+
+/* Compact account menu */
+#kappy-app>.top .account-menu{grid-area:account;position:relative;align-self:center;justify-self:end;margin:0;padding:0;border:0;background:transparent;z-index:20}
+#kappy-app .account-menu>summary{list-style:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid #d4ddcf;border-radius:12px;color:#174737;background:#fffdf8;cursor:pointer}
+#kappy-app .account-menu>summary::-webkit-details-marker{display:none}
+#kappy-app .account-menu>summary:focus-visible{outline:3px solid #b68136;outline-offset:2px}
+#kappy-app>.top .account-menu .auth-bar{position:absolute!important;top:calc(100% + 8px)!important;right:0!important;width:min(260px,80vw);padding:12px!important;display:flex;flex-direction:column;align-items:stretch;background:#fffdf8;border:1px solid #d4ddcf;border-radius:14px;box-shadow:0 8px 24px #17473722}
+#kappy-app .account-menu:not([open]) .auth-bar{display:none!important}
+#kappy-app .account-menu .auth-bar #auth-status{display:block;font-size:12px;overflow-wrap:anywhere;color:#52695b}
+#kappy-app .account-menu .auth-bar button:not([hidden]){width:100%;text-align:left;min-height:44px}
