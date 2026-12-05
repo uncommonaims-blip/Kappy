@@ -1,3 +1,4 @@
+import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js';
 import {mountTeamNotifications} from './team-notifications.js';
 import { mountWorkRecords } from "./work-records.js";
@@ -17,6 +18,7 @@ export function mountLiveWorkspace(client, host, user) {
   async function refresh(){
     if(chatSubscription){client.removeChannel(chatSubscription);chatSubscription=null}
     root.replaceChildren();
+    if(new URLSearchParams(location.search).get('aiPilot')==='1')mountAiPilot(client,root);
     try {
       const token=sessionStorage.getItem('kappy-invite');
       if(token){
