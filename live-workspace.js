@@ -40,11 +40,11 @@ export function mountLiveWorkspace(client, host, user) {
       select.addEventListener('change',()=>{teamId=select.value;refresh()});label.append(select);label.className='kappy-team-picker';if(teams.length>1)root.append(label);
       const welcome=el('div');welcome.className='care-welcome';welcome.append(el('span','Care for'),el('strong',teams.find(t=>t.id===teamId)?.name||'Your team'));root.append(welcome);
       const nav=el('nav');nav.className='kappy-live-nav';nav.setAttribute('aria-label','Care circle sections');
-      const panes={};const content=el('div');root.append(content,nav);
+      const spriteNames={"home":"home","calendar":"calendar","messages":"messages","wellbeing":"care-notes","payroll":"hours","people":"team"};function sprite(id){const node=el('span');node.className='kappy-sprite';node.dataset.icon=spriteNames[id]||id;node.setAttribute('aria-hidden','true');return node}const panes={};const content=el('div');root.append(content,nav);
       for(const [id,name] of [['home','Home'],['calendar','Calendar'],['messages','Messages'],['wellbeing','Care Notes'],['payroll','My Hours'],['people','Team']]){
-        const button=el('button',name);button.type='button';button.dataset.liveTab=id;
+        const button=el('button');button.type='button';button.dataset.liveTab=id;button.setAttribute('aria-label',name);button.title=name;button.append(sprite(id));
         button.addEventListener('click',()=>{activeTab=id;activate()});nav.append(button);
-        const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;content.append(pane);panes[id]=pane;
+        const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
       if(host.dataset.initialTab){activeTab=host.dataset.initialTab;delete host.dataset.initialTab}activate();
@@ -61,7 +61,7 @@ export function mountLiveWorkspace(client, host, user) {
         ['payroll','🕒','My Hours','Record work and expenses']
       ]){
         const b=el('button');b.type='button';b.className='kappy-home-choice';
-        const symbol=el('span',icon);symbol.className='kappy-home-symbol';
+        const symbol=sprite(id);
         const name=el('strong',label);const sub=el('small',hint);
         b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;activate()});choices.append(b);
       }
