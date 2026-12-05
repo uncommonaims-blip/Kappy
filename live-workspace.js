@@ -174,16 +174,16 @@ export function mountLiveWorkspace(client, host, user) {
       for(const room of privateRooms){const o=el('option','🔒 '+room.title);o.value='private:'+room.id;o.selected=o.value===channel;ch.append(o)}
       if(!Array.from(ch.options).some(o=>o.value===channel))channel='general';
       ch.value=channel;
-      messages.append(ch);
+      const picker=el('details');picker.className='kappy-chat-picker';const pickerTitle=el('summary','Conversations');picker.append(pickerTitle);const roomList=el('div');roomList.className='kappy-room-list';picker.append(roomList);ch.hidden=true;messages.append(picker,ch);for(const o of ch.options){const b=el('button',o.textContent);b.type='button';b.dataset.room=o.value;b.onclick=()=>{ch.value=o.value;ch.onchange();picker.open=false};roomList.append(b)}const settings=el('details');settings.className='kappy-chat-settings';const settingsTitle=el('summary','⋯');settingsTitle.setAttribute('aria-label','Conversation settings');settings.append(settingsTitle);chatHeader.append(settings);
       const prefs=el('details');prefs.append(el('summary','My message notifications'));
       const saved=await call(client.from('kappy_chat_preferences').select('shared_enabled,private_enabled').eq('team_id',teamId).eq('user_id',user.id).maybeSingle());
       const switches={};for(const [key,title] of [['shared_enabled','Shared team channels'],['private_enabled','Private conversations']]){const label=el('label');const input=el('input');input.type='checkbox';input.checked=saved?.[key]??true;switches[key]=input;label.append(input,document.createTextNode(title));prefs.append(label)}
-      const ps=el('p');ps.setAttribute('role','status');const pb=el('button','Save preferences');pb.type='button';pb.onclick=async()=>{pb.disabled=true;try{await call(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,shared_enabled:switches.shared_enabled.checked,private_enabled:switches.private_enabled.checked}));ps.textContent='Preferences saved'}catch(e){ps.textContent=e.message}finally{pb.disabled=false}};prefs.append(pb,ps);messages.append(prefs);
+      const ps=el('p');ps.setAttribute('role','status');const pb=el('button','Save preferences');pb.type='button';pb.onclick=async()=>{pb.disabled=true;try{await call(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,shared_enabled:switches.shared_enabled.checked,private_enabled:switches.private_enabled.checked}));ps.textContent='Preferences saved'}catch(e){ps.textContent=e.message}finally{pb.disabled=false}};prefs.append(pb,ps);settings.append(prefs);
       const create=el('details');create.append(el('summary','New private conversation'));
       const cf=el('form'), ct=el('input');ct.placeholder='Conversation name';ct.required=true;ct.maxLength=100;cf.append(ct);
       const participants=await call(client.rpc('kappy_member_directory',{p_team:teamId}));
       for(const member of participants.filter(m=>m.user_id!==user.id)){const label=el('label');const check=el('input');check.type='checkbox';check.value=member.user_id;label.append(check,document.createTextNode(member.display_name+' · '+member.role));cf.append(label)}
-      const cb=el('button','Create conversation');cb.type='submit';const cs=el('p');cs.setAttribute('role','status');cf.append(cb,cs);create.append(cf);messages.append(create);
+      const cb=el('button','Create conversation');cb.type='submit';const cs=el('p');cs.setAttribute('role','status');cf.append(cb,cs);create.append(cf);settings.append(create);
       cf.onsubmit=async e=>{e.preventDefault();cb.disabled=true;try{const ids=Array.from(cf.querySelectorAll('input:checked'),x=>x.value);if(!ids.length)throw Error('Select at least one participant');const id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:ct.value.trim(),p_users:ids}));channel='private:'+id;await refresh()}catch(err){cs.textContent=err.message}finally{cb.disabled=false}};
       const privateId=topic=>topic.startsWith('private:')?topic.slice(8):null;
       const conversation=el('div');conversation.className='kappy-chat-conversation';conversation.setAttribute('role','log');conversation.setAttribute('aria-label','Team conversation');conversation.setAttribute('aria-live','polite');messages.append(conversation);
@@ -194,7 +194,7 @@ export function mountLiveWorkspace(client, host, user) {
       const seenMessages=new Set();
       const renderChat=(records)=>{
         conversation.replaceChildren();seenMessages.clear();
-        if(!records.length){const empty=el('p','No messages yet. Say hello to your team!');empty.className='kappy-chat-empty';conversation.append(empty)}
+        if(!records.length){const empty=el('p','Start the conversation.');empty.className='kappy-chat-empty';conversation.append(empty)}
         for(const record of records){
           if(seenMessages.has(record.id))continue;seenMessages.add(record.id);
           const bubble=el('div');bubble.className='kappy-chat-bubble '+(record.author_id===user.id?'mine':'theirs');
@@ -212,7 +212,7 @@ export function mountLiveWorkspace(client, host, user) {
           renderChat(records.reverse());chatError.textContent='';
         }catch(err){if(request===chatRequest)chatError.textContent='Messages could not load. Please try again.'}
       };
-      ch.onchange=()=>{channel=ch.value;conversation.replaceChildren();loadChat()};
+      function syncRoom(){const name=ch.selectedOptions[0]?.textContent||'General';chatTitle.textContent=name;pickerTitle.textContent='Conversations';for(const b of roomList.children)b.setAttribute('aria-current',b.dataset.room===channel?'true':'false');body.placeholder=privateId(channel)?'Message this conversation…':'Message '+name.replace(/^\S+\s/,'')+'…'}ch.onchange=()=>{channel=ch.value;syncRoom();conversation.replaceChildren();loadChat()};syncRoom();
       mf.addEventListener('submit',async e=>{
         e.preventDefault();const text=body.value.trim();if(!text)return;
         const topic=channel;send.disabled=true;chatError.textContent='';
