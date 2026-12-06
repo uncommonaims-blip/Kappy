@@ -12,3 +12,7 @@ Status: approved by project owner on December 5, 2026; implementation and deploy
 ## User disclosure and compliance
 
 Before confirmation, disclose the 14-day recovery archive, authorized access restrictions, and possible longer legally required retention. Distinguish personal hiding from shared deletion. Publish the retention policy under Settings > Privacy & Data, including backup retention and recovery access. Determine applicable state and federal obligations by jurisdiction, operator status and record category before enabling permanent purge; do not assume HIPAA applicability or that 14 days satisfies care, employment, payroll or financial retention rules. Preserve legal holds and restrict access throughout retention. Obtain qualified legal review before claiming compliance.
+
+## Release target
+
+v0.9.20-beta. Advance the application version only after implementation and verification of the deletion, authorization, recovery and retention requirements above.
