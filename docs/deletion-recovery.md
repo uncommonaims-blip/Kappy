@@ -8,3 +8,7 @@ Status: implementation requirements; not deployed.
 - Shared deletions have a 14-day recovery window. Record actor, timestamp, scope and expiry. Restore original IDs and permissions. Restrict backend recovery to authorized operators with audited access; team admin status alone does not authorize private message inspection.
 - Scheduled purge after 14 days must respect legal holds and applicable care, payroll and financial retention requirements; disclose backup retention separately. No purge until dependency and retention checks are verified.
 - Confirm every deletion, show scope and recovery window. Test cross-team denial, non-admin denial, participant isolation, concurrent deletion, restoration, expiry and backup behavior before enabling production deletion.
+
+## User disclosure and compliance
+
+Before confirmation, disclose the 14-day recovery archive, authorized access restrictions, and possible longer legally required retention. Distinguish personal hiding from shared deletion. Publish the retention policy under Settings > Privacy & Data, including backup retention and recovery access. Determine applicable state and federal obligations by jurisdiction, operator status and record category before enabling permanent purge; do not assume HIPAA applicability or that 14 days satisfies care, employment, payroll or financial retention rules. Preserve legal holds and restrict access throughout retention. Obtain qualified legal review before claiming compliance.
