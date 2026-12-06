@@ -191,6 +191,11 @@ export function mountLiveWorkspace(client, host, user) {
       const mf=el('form');mf.className='kappy-chat-compose';
       const body=el('textarea');body.required=true;body.maxLength=5000;body.rows=2;body.placeholder='Message the care team…';body.setAttribute('aria-label','Type a message');
       const send=el('button','Send ➤');send.type='submit';mf.append(body,send);messages.append(mf);const coach=mountCommunicationCoach(mf,body);settings.append(coach);
+// Keep the composer inside the actual visible viewport on mobile keyboards.
+      let keyboardBase=window.visualViewport?.height||window.innerHeight;
+      function syncKeyboard(){const vv=window.visualViewport;const height=vv?.height||window.innerHeight;const focused=document.activeElement===body;const editing=focused&&(keyboardBase-height>100||window.matchMedia('(max-width:680px)').matches);root.classList.toggle('kappy-chat-typing',editing);if(editing){root.style.setProperty('--chat-keyboard-bottom',Math.max(0,window.innerHeight-height-(vv?.offsetTop||0))+'px');root.style.setProperty('--chat-visible-height',height+'px');conversation.scrollTop=conversation.scrollHeight}else if(!focused)keyboardBase=height}
+      const viewport=window.visualViewport||window;const keyboardAbort=new AbortController();viewport.addEventListener('resize',syncKeyboard,{signal:keyboardAbort.signal});viewport.addEventListener('scroll',syncKeyboard,{signal:keyboardAbort.signal});body.addEventListener('focus',syncKeyboard);body.addEventListener('blur',()=>{root.classList.remove('kappy-chat-typing')});const keyboardCleanup=new MutationObserver(()=>{if(!body.isConnected){keyboardAbort.abort();keyboardCleanup.disconnect();root.classList.remove('kappy-chat-typing')}});keyboardCleanup.observe(root,{childList:true,subtree:true});
+
       const seenMessages=new Set();
       const renderChat=(records)=>{
         conversation.replaceChildren();seenMessages.clear();
