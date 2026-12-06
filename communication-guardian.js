@@ -7,6 +7,6 @@ export function communicationHints(message){
  return hints;
 }
 export function mountCommunicationCoach(form,body){
- const panel=document.createElement('details');const title=document.createElement('summary');title.textContent='Private communication coaching';panel.append(title);
- const output=document.createElement('p');output.setAttribute('role','status');const button=document.createElement('button');button.type='button';button.textContent='Review my draft';button.onclick=()=>{const hints=communicationHints(body.value);output.textContent=hints.length?hints.join(' '):'No basic wording flags found. This is not a judgment of accuracy or appropriateness.';};panel.append(button,output);form.before(panel);
+ const panel=document.createElement('details');const title=document.createElement('summary');title.textContent='Review message';panel.append(title);
+ const output=document.createElement('p');output.setAttribute('role','status');const button=document.createElement('button');button.type='button';button.textContent='Review my draft';button.onclick=()=>{const hints=communicationHints(body.value);output.textContent=hints.length?hints.join(' '):'No basic wording flags found. This is not a judgment of accuracy or appropriateness.';};panel.append(button,output);form.before(panel);return panel;
 }
