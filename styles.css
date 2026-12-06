@@ -307,7 +307,7 @@
 #kappy-app .account-menu .auth-bar button:not([hidden]){width:100%;text-align:left;min-height:44px}
 
 /* Kappy branded sprite atlas */
-.kappy-sprite{display:inline-block;flex:none;width:var(--sprite-size,32px);height:var(--sprite-size,32px);background-image:url('./assets/kappy-sprt.png');background-size:800% 400%;background-repeat:no-repeat;vertical-align:middle}
+.kappy-sprite{display:inline-block;flex:none;width:var(--sprite-size,32px);height:var(--sprite-size,32px);background-image:url('./assets/kappy-sprt(1).png?v=0.9.14');background-size:800% 400%;background-repeat:no-repeat;vertical-align:middle}
 .kappy-sprite[data-icon="home"]{background-position:0% 0%}
 .kappy-sprite[data-icon="calendar"]{background-position:14.285714285714285% 0%}
 .kappy-sprite[data-icon="messages"]{background-position:28.57142857142857% 0%}
