@@ -1,4 +1,4 @@
-import { mountLiveWorkspace } from "./live-workspace.js?v=0.9.15-beta";
+import { mountLiveWorkspace } from "./live-workspace.js?v=0.9.16-beta";
 // Google OAuth and private-beta live workspace.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 
