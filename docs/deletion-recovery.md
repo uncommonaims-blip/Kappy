@@ -1,6 +1,6 @@
 # Deletion and recovery
 
-Status: implementation requirements; not deployed.
+Status: approved by project owner on December 5, 2026; implementation and deployment pending.
 
 - Only an administrator of the affected team may initiate team deletion. Confirm team name and consequences; leaving is separate.
 - Soft-delete teams atomically, deny ordinary access to archived teams and associated records, and preserve relationships for restoration.
