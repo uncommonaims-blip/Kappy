@@ -347,3 +347,5 @@
 #live-workspace .kappy-page-heading .kappy-sprite{--sprite-size:36px}
 #kappy-app .account-links button,#kappy-app #google-logout{display:flex;align-items:center;gap:8px}
 #kappy-app .account-links .kappy-sprite,#kappy-app #google-logout .kappy-sprite{--sprite-size:28px}
+
+.kappy-member-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #d4ddcf}.kappy-member-row button{background:transparent;color:#174737;border:0;min-height:44px;min-width:44px;padding:4px}.kappy-member-row .kappy-member-name{flex:1;display:grid;text-align:left;gap:4px}.kappy-member-name small{color:#52695b}.kappy-member-profile{border:1px solid #d4ddcf;border-radius:16px;background:#fffdf8;color:#174737;max-width:85vw;padding:20px}.kappy-member-profile::backdrop{background:#17473766}.kappy-member-profile button{margin:4px}
