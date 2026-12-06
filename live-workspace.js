@@ -10,7 +10,7 @@ export function mountLiveWorkspace(client, host, user) {
   root.className='card';
   root.setAttribute('aria-label','Live care team workspace');
   host.append(root);
-  let directName='', chatOpen=false, teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
+  let inboxReset=null, directName='', chatOpen=false, teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
   const message=text=>{const p=el('p',text);p.setAttribute('role','status');return p};
   async function call(promise){const {data,error}=await promise;if(error)throw error;return data}
@@ -43,7 +43,7 @@ export function mountLiveWorkspace(client, host, user) {
       const spriteNames={"home":"home","calendar":"calendar","messages":"messages","wellbeing":"care-notes","payroll":"hours","people":"team"};function sprite(id){const node=el('span');node.className='kappy-sprite';node.dataset.icon=spriteNames[id]||id;node.setAttribute('aria-hidden','true');return node}const panes={};const content=el('div');root.append(content,nav);
       for(const [id,name] of [['home','Home'],['calendar','Calendar'],['messages','Messages'],['wellbeing','Care Notes'],['payroll','My Hours'],['people','Team']]){
         const button=el('button');button.type='button';button.dataset.liveTab=id;button.setAttribute('aria-label',name);button.title=name;button.append(sprite(id));
-        button.addEventListener('click',()=>{activeTab=id;activate()});nav.append(button);
+        button.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}activate()});nav.append(button);
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
@@ -63,7 +63,7 @@ export function mountLiveWorkspace(client, host, user) {
         const b=el('button');b.type='button';b.className='kappy-home-choice';
         const symbol=sprite(id);
         const name=el('strong',label);const sub=el('small',hint);
-        b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;activate()});choices.append(b);
+        b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}activate()});choices.append(b);
       }
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
@@ -217,7 +217,7 @@ export function mountLiveWorkspace(client, host, user) {
           renderChat(records.reverse());chatError.textContent='';
         }catch(err){if(request===chatRequest)chatError.textContent='Messages could not load. Please try again.'}
       };
-      function syncRoom(){const name=directName||ch.selectedOptions[0]?.textContent||'General';messages.classList.toggle('chat-open',chatOpen);picker.open=!chatOpen;chatTitle.textContent=chatOpen?name:'Conversations';chatBack.hidden=!chatOpen;conversation.hidden=!chatOpen;mf.hidden=!chatOpen;chatConnection.hidden=!chatOpen;pickerTitle.textContent='Conversations';for(const b of roomList.children)b.setAttribute('aria-current',b.dataset.room===channel?'true':'false');body.placeholder=directName?'Message '+directName+'…':privateId(channel)?'Write a message…':'Message '+name.replace(/^\S+\s/,'')+'…'}ch.onchange=()=>{channel=ch.value;syncRoom();conversation.replaceChildren();loadChat()};chatBack.onclick=()=>{chatOpen=false;directName='';settings.open=false;syncRoom()};syncRoom();
+      function syncRoom(){const name=directName||ch.selectedOptions[0]?.textContent||'General';messages.classList.toggle('chat-open',chatOpen);picker.open=!chatOpen;chatTitle.textContent=chatOpen?name:'Conversations';chatBack.hidden=!chatOpen;conversation.hidden=!chatOpen;mf.hidden=!chatOpen;chatConnection.hidden=!chatOpen;pickerTitle.textContent='Conversations';for(const b of roomList.children)b.setAttribute('aria-current',b.dataset.room===channel?'true':'false');body.placeholder=directName?'Message '+directName+'…':privateId(channel)?'Write a message…':'Message '+name.replace(/^\S+\s/,'')+'…'}ch.onchange=()=>{channel=ch.value;syncRoom();conversation.replaceChildren();loadChat()};chatBack.onclick=()=>{chatOpen=false;directName='';settings.open=false;syncRoom()};inboxReset=syncRoom;syncRoom();
       mf.addEventListener('submit',async e=>{
         e.preventDefault();const text=body.value.trim();if(!text)return;
         const topic=channel;send.disabled=true;chatError.textContent='';
@@ -335,7 +335,7 @@ export function mountLiveWorkspace(client, host, user) {
       const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const roleName=r=>({admin:'Administrator',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
       const profile=el('dialog');profile.className='kappy-member-profile';team.append(profile);
       const dmStatus=el('p');dmStatus.setAttribute('role','status');
-      async function openDM(m,b){b.disabled=true;dmStatus.textContent='Opening private conversation…';try{let id;for(const room of privateRooms){const rows=await call(client.from('kappy_conversation_members').select('user_id').eq('conversation_id',room.id));if(rows.length===2&&rows.some(x=>x.user_id===user.id)&&rows.some(x=>x.user_id===m.user_id)){id=room.id;break}}if(!id)id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:[user.user_metadata?.kappy_display_name||'Caregiver',m.display_name].sort().join(' / ').slice(0,100),p_users:[m.user_id]}));channel='private:'+id;directName=m.display_name;chatOpen=true;activeTab='messages';if(profile.open)profile.close();await refresh()}catch(e){dmStatus.textContent='Could not open private conversation: '+e.message;if(profile.open)profile.append(dmStatus)}finally{b.disabled=false}}
+      async function openDM(m,b){b.disabled=true;dmStatus.textContent='Opening private conversation…';try{const id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:[user.user_metadata?.kappy_display_name||'Caregiver',m.display_name].sort().join(' / ').slice(0,100),p_users:[m.user_id]}));channel='private:'+id;directName=m.display_name;chatOpen=true;activeTab='messages';if(profile.open)profile.close();await refresh()}catch(e){dmStatus.textContent='Could not open private conversation: '+e.message;if(profile.open)profile.append(dmStatus)}finally{b.disabled=false}}
       function showProfile(m){profile.replaceChildren();const h=el('h3',m.display_name);profile.append(h,el('p',roleName(m.role)));const close=el('button','Close');close.type='button';close.onclick=()=>profile.close();if(m.user_id!==user.id){const dm=el('button','Private message');dm.type='button';dm.onclick=()=>openDM(m,dm);profile.append(dm)}profile.append(close);profile.showModal()}
       for(const m of memberData){const row=el('div');row.className='kappy-member-row';const name=el('button');name.type='button';name.className='kappy-member-name';name.append(el('strong',m.display_name+(m.user_id===user.id?' (You)':'')),el('small',roleName(m.role)));name.onclick=()=>showProfile(m);row.append(name);const p=el('button');p.type='button';p.setAttribute('aria-label','View profile: '+m.display_name);p.append(sprite('account'));p.onclick=()=>showProfile(m);row.append(p);if(m.user_id!==user.id){const dm=el('button');dm.type='button';dm.setAttribute('aria-label','Private message: '+m.display_name);dm.append(sprite('messages'));dm.onclick=()=>openDM(m,dm);row.append(dm)}team.append(row)}team.append(dmStatus);panes.people.append(team);
       if(memberData.some(m=>m.user_id===user.id&&m.role==='admin')){
