@@ -18,6 +18,12 @@ jobs:
           node --check live-workspace.js
       - name: Run prototype tests
         run: node --test tests/*.test.mjs
+      - name: Check database access rules in a throwaway Postgres
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createuser -s "$USER"
+          createdb kappy_test
+          DATABASE_URL=postgres:///kappy_test supabase/tests/run.sh
       - name: Install Chromium browser test dependencies
         run: |
           npm install --no-save playwright@1.56.1

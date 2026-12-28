@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Rebuilds the live rules in an empty local Postgres, applies the draft fixes, and checks them with made-up people.
+# Usage: DATABASE_URL=postgres://... supabase/tests/run.sh   (the database must be empty; never the live one)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+run(){ psql "$DATABASE_URL" -qX -v ON_ERROR_STOP=1 "$@"; }
+run -f tests/live-baseline.sql
+# The order the live project applied them in, which is not file-name order.
+for f in work_records private_receipt_uploads payment_acknowledgments notifications; do run -f migrations/20261120_$f.sql; done
+run -f tap-track-beta.sql -c 'alter publication supabase_realtime add table public.kappy_messages'
+for f in 20261122190000_private_conversations 20261122191000_create_conversations 20261122200000_chat_preferences 20261122210000_team_join 20261122220000_calendar_billing; do run -f migrations/$f.sql; done
+run -f ai-pilot-quota.sql -f migrations/20261206004000_reuse_direct_conversations.sql
+[ "${BASELINE_ONLY:-}" ] && exit
+run -f migrations/20261228160000_privacy_and_pay_controls.sql
+run -f tests/privacy-and-pay.sql
