@@ -347,7 +347,7 @@ export function mountLiveWorkspace(client, host, user) {
       const save=el('button','Save check-in');save.type='submit';save.className='kappy-checkin-save';wf.append(save);
       wellbeing.prepend(wf);
       wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;try{await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}));await refresh()}catch(err){root.append(message('Check-in not saved: '+err.message))}finally{save.disabled=false}});
-      await mountTeamNotifications(client,panes.calendar,user,teamId);
+      await mountTeamNotifications(client,panes.calendar,user,teamId,()=>calendarReload());
       const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const roleName=r=>({admin:'Administrator',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
       const profile=el('dialog');profile.className='kappy-member-profile';team.append(profile);
       const dmStatus=el('p');dmStatus.setAttribute('role','status');
