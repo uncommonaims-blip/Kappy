@@ -16,6 +16,7 @@ export async function mountMonthlyStatements(client,section,user,teamId,members,
   const start=month.value+'-01';const [y,m]=month.value.split('-').map(Number);
   const end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
   const fetch=async(table,columns,dateCol)=>{let q=client.from(table).select(columns).eq('team_id',teamId).gte(dateCol,start).lt(dateCol,end);
+   if(table==='kappy_work_entries')q=q.eq('status','approved');
    if(worker.value!=='all')q=q.eq('worker_id',worker.value);
    const {data,error}=await q;if(error)throw error;return data};
   const [work,expenses,payments]=await Promise.all([

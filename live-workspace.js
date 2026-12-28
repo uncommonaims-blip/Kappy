@@ -1,8 +1,8 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
 import {mountTeamNotifications} from './team-notifications.js';
-import { mountWorkRecords } from "./work-records.js";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.21-beta";
+import { mountWorkRecords } from "./work-records.js?v=0.9.22-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.22-beta";
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -349,23 +349,33 @@ export function mountLiveWorkspace(client, host, user) {
       wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;try{await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}));await refresh()}catch(err){root.append(message('Check-in not saved: '+err.message))}finally{save.disabled=false}});
       await mountTeamNotifications(client,panes.calendar,user,teamId);
       const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const roleName=r=>({admin:'Administrator',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
+      const isAdmin=memberData.some(m=>m.user_id===user.id&&m.role==='admin');
       const profile=el('dialog');profile.className='kappy-member-profile';team.append(profile);
       const dmStatus=el('p');dmStatus.setAttribute('role','status');
       async function openDM(m,b){b.disabled=true;dmStatus.textContent='Opening private conversation…';try{const id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:[user.user_metadata?.kappy_display_name||'Caregiver',m.display_name].sort().join(' / ').slice(0,100),p_users:[m.user_id]}));channel='private:'+id;directName=m.display_name;chatOpen=true;activeTab='messages';if(profile.open)profile.close();await refresh()}catch(e){dmStatus.textContent='Could not open private conversation: '+e.message;if(profile.open)profile.append(dmStatus)}finally{b.disabled=false}}
-      function showProfile(m){profile.replaceChildren();const h=el('h3',m.display_name);profile.append(h,el('p',roleName(m.role)));const close=el('button','Close');close.type='button';close.onclick=()=>profile.close();if(m.user_id!==user.id){const dm=el('button','Private message');dm.type='button';dm.onclick=()=>openDM(m,dm);profile.append(dm)}profile.append(close);profile.showModal()}
+      function showProfile(m){profile.replaceChildren();const h=el('h3',m.display_name);profile.append(h,el('p',roleName(m.role)));const close=el('button','Close');close.type='button';close.onclick=()=>profile.close();if(m.user_id!==user.id){const dm=el('button','Private message');dm.type='button';dm.onclick=()=>openDM(m,dm);profile.append(dm)}if(isAdmin&&m.user_id!==user.id){const remove=el('button','Remove from team');remove.type='button';remove.onclick=()=>removeMember(m,remove);profile.append(remove)}profile.append(close);profile.showModal()}
+      async function removeMember(m,b){
+        if(!confirm('Remove '+m.display_name+' from the team? They lose access right away and their upcoming shifts become open. Their past hours and pay records are kept.'))return;
+        b.disabled=true;
+        try{
+          const open=await call(client.rpc('kappy_remove_member',{p_team:teamId,p_user:m.user_id}));
+          profile.close();await refresh();
+          root.prepend(message(m.display_name+' was removed.'+(open?' '+open+(open===1?' upcoming shift needs':' upcoming shifts need')+' someone. Assign them in My Hours.':'')));
+        }catch(e){dmStatus.textContent='Could not remove '+m.display_name+': '+e.message;profile.append(dmStatus);b.disabled=false}
+      }
       for(const m of memberData){const row=el('div');row.className='kappy-member-row';const name=el('button');name.type='button';name.className='kappy-member-name';name.append(el('strong',m.display_name+(m.user_id===user.id?' (You)':'')),el('small',roleName(m.role)));name.onclick=()=>showProfile(m);row.append(name);const p=el('button');p.type='button';p.setAttribute('aria-label','View profile: '+m.display_name);p.append(sprite('account'));p.onclick=()=>showProfile(m);row.append(p);if(m.user_id!==user.id){const dm=el('button');dm.type='button';dm.setAttribute('aria-label','Private message: '+m.display_name);dm.append(sprite('messages'));dm.onclick=()=>openDM(m,dm);row.append(dm)}team.append(row)}team.append(dmStatus);panes.people.append(team);
-      if(memberData.some(m=>m.user_id===user.id&&m.role==='admin')){
+      if(isAdmin){
         const invitations=el('section');invitations.append(el('h3','Invite team members'));
-        const link=el('input');link.readOnly=true;link.setAttribute('aria-label','Reusable invitation link');
+        const link=el('input');link.readOnly=true;link.setAttribute('aria-label','Invitation link');
         const info=el('p');info.setAttribute('role','status');
-        const generate=async rotate=>{try{const token=await call(client.rpc('kappy_team_link',{p_team:teamId,p_rotate:rotate}));const url=new URL(location.origin+location.pathname);url.searchParams.set('invite',token);link.value=url.href;info.textContent='Share this link with your care team.'}catch(e){info.textContent=e.message}};
+        const generate=async rotate=>{try{const token=await call(client.rpc('kappy_team_link',{p_team:teamId,p_rotate:rotate}));const url=new URL(location.origin+location.pathname);url.searchParams.set('invite',token);link.value=url.href;const {expires_at}=await call(client.from('kappy_team_links').select('expires_at').eq('team_id',teamId).maybeSingle());info.textContent='Share this link with your care team. It works until '+new Date(expires_at).toLocaleDateString(undefined,{month:'long',day:'numeric'})+'.'}catch(e){info.textContent=e.message}};
         const share=el('button','Get invitation link');share.onclick=()=>generate(false);
         const copy=el('button','Copy link');copy.onclick=async()=>{if(!link.value)return;try{await navigator.clipboard.writeText(link.value);info.textContent='Link copied'}catch{link.select();info.textContent='Select and copy the link manually.'}};
         const rotate=el('button','Replace link');rotate.onclick=()=>{if(confirm('Invalidate the old invitation link?'))generate(true)};
         invitations.append(share,link,copy,rotate,info,el('h3','Pending membership requests'));
-        const pending=await call(client.from('kappy_join_requests').select('user_id,display_name').eq('team_id',teamId).eq('status','pending'));
+        const pending=await call(client.rpc('kappy_pending_requests',{p_team:teamId}));
         if(!pending.length)invitations.append(el('p','No pending requests'));
-        for(const request of pending){const item=el('div');item.append(el('strong',request.display_name));const role=el('select');for(const r of ['caregiver','family','admin']){const o=el('option',r);o.value=r;role.append(o)}item.append(role);for(const [approve,label] of [[true,'Approve'],[false,'Decline']]){const b=el('button',label);b.onclick=async()=>{try{await call(client.rpc('kappy_review_join',{p_team:teamId,p_user:request.user_id,p_approve:approve,p_role:role.value}));await refresh()}catch(e){info.textContent=e.message}};item.append(b)}invitations.append(item)}
+        for(const request of pending){const item=el('div');item.append(el('strong',request.display_name),el('p','Signed in as '+request.contact));const role=el('select');for(const r of ['caregiver','family','admin']){const o=el('option',r);o.value=r;role.append(o)}item.append(role);for(const [approve,label] of [[true,'Approve'],[false,'Decline']]){const b=el('button',label);b.onclick=async()=>{try{await call(client.rpc('kappy_review_join',{p_team:teamId,p_user:request.user_id,p_approve:approve,p_role:role.value}));await refresh()}catch(e){info.textContent=e.message}};item.append(b)}invitations.append(item)}
         panes.people.append(invitations);
       }
       const workHost=el('div');panes.payroll.append(workHost);await mountWorkRecords(client,workHost,user,teamId);
