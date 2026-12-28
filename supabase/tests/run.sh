@@ -13,3 +13,5 @@ run -f ai-pilot-quota.sql -f migrations/20261206004000_reuse_direct_conversation
 [ "${BASELINE_ONLY:-}" ] && exit
 run -f migrations/20261228160000_privacy_and_pay_controls.sql
 run -f tests/privacy-and-pay.sql
+run -f migrations/20261228190000_team_deletion.sql
+run -f tests/team-deletion.sql

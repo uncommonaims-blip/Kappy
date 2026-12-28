@@ -1,6 +1,6 @@
 # Deletion and recovery
 
-Status: approved by project owner on December 5, 2026; implementation and deployment pending.
+Status: approved by project owner on December 5, 2026. Team deletion and the 14-day restore are built (`20261228190000_team_deletion.sql`); message and conversation deletion and permanent purge are not.
 
 - Only an administrator of the affected team may initiate team deletion. Confirm team name and consequences; leaving is separate.
 - Soft-delete teams atomically, deny ordinary access to archived teams and associated records, and preserve relationships for restoration.
