@@ -34,6 +34,8 @@ jobs:
         run: node tests/mobile-browser.mjs
       - name: Run signed-in calendar and chat test
         run: node tests/live-workspace-browser.mjs
+      - name: Run My Hours screen test
+        run: node tests/my-hours-browser.mjs
       - name: Run Care Steward approval test
         run: node tests/schedule-requests-browser.mjs
       - name: Verify version header

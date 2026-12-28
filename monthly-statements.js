@@ -3,13 +3,13 @@
 export async function mountMonthlyStatements(client,section,user,teamId,members,manager){
  if(!manager)return;
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
- const box=el('section');box.className='card';box.append(el('h3','Monthly payroll PDF statements'));section.append(box);
- const controls=el('form'),month=el('input'),worker=el('select'),button=el('button','Generate monthly PDF'),status=el('p','');
+ const box=el('section');box.className='card';box.append(el('h2','Monthly PDF'));section.append(box);
+ const controls=el('form'),month=el('input'),worker=el('select'),button=el('button','Make monthly PDF'),status=el('p','');
  month.type='month';month.required=true;month.value=new Date().toISOString().slice(0,7);month.setAttribute('aria-label','Statement month');
  const all=el('option','All caregivers');all.value='all';worker.append(all);
- for(const m of members){const o=el('option',m.user_id===user.id?'You':m.user_id.slice(0,8));o.value=m.user_id;worker.append(o)}
+ for(const m of members){const o=el('option',m.user_id===user.id?'You':m.display_name||m.user_id.slice(0,8));o.value=m.user_id;worker.append(o)}
  worker.setAttribute('aria-label','Caregiver');button.type='submit';status.setAttribute('role','status');
- controls.append(month,worker,button);box.append(controls,status);
+ const field=(label,input)=>{const wrap=el('label',label);wrap.append(input);return wrap};controls.append(field('Month',month),field('Caregiver',worker),button);box.append(controls,status);
  controls.addEventListener('submit',async event=>{
  event.preventDefault();button.disabled=true;status.textContent='Preparing statement…';
  try{
