@@ -27,6 +27,9 @@ select t.is(who||' now sees nothing in it',(select coalesce(string_agg(x,' '),'n
 select t.is('the team itself is hidden',t.act('ann','select * from public.kappy_teams'),'ok 0');
 select t.is('nobody can post to it',t.act('ann',$$insert into public.kappy_messages(team_id,author_id,body) values(t.id('team'),t.id('ann'),'x')$$),'%row-level security%');
 select t.is('nobody can change its schedule',t.act('ann',$$update public.kappy_calendar_entries set title='x'$$),'ok 0');
+insert into public.kappy_calendar_entries(team_id,created_by,kind,status,starts_at,ends_at) values(t.id('team'),t.id('ben'),'request','pending',now()+interval '30 days',now()+interval '31 days');
+select t.is('its schedule requests cannot be decided',t.act('ann',format('select public.kappy_decide_request(%L,false)',(select id from public.kappy_calendar_entries where team_id=t.id('team') and kind='request' and starts_at>now()+interval '29 days'))),'Only the Care Steward%');
+delete from public.kappy_calendar_entries where team_id=t.id('team') and kind='request' and starts_at>now()+interval '29 days';
 select t.is('its invitation link stops working',t.join('eve','Eve',t.token()),'%expired%');
 select t.is('it cannot be deleted twice',t.del('ann','Test house'),'Admin required');
 select t.is('nothing was erased',(select (m=(select count(*) from public.kappy_messages) and c=(select count(*) from public.kappy_calendar_entries) and p=(select count(*) from public.kappy_members))::text from counts),'true');
