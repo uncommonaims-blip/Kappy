@@ -1,7 +1,7 @@
-import {mountCalendarBilling} from './calendar-billing.js';
-import {mountMonthlyStatements} from './monthly-statements.js';
+import {mountCalendarBilling} from './calendar-billing.js?v=0.9.22-beta';
+import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.22-beta';
 import {mountPayments} from './payments.js';
-import {mountPayApprovals} from './pay-approvals.js';
+import {mountPayApprovals} from './pay-approvals.js?v=0.9.22-beta';
 // Work Records beta. Never trust UI-only permissions: Supabase RLS is authoritative.
 export async function mountWorkRecords(client,host,user,teamId){
  host.replaceChildren();
