@@ -1,0 +1,87 @@
+// My Hours on a phone-sized screen, with made-up people and an in-memory database.
+import {chromium,devices} from 'playwright';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const root=new URL('../',import.meta.url);
+const types={'/styles.css':'text/css'};
+for(const f of ['hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals'])types['/'+f+'.js']='text/javascript';
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://x').pathname;
+ if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><main class="app" id="kappy-app"><section id="live-workspace"><section class="card"><div class="care-pane"><div id="hours"></div></div></section></section></main>')}
+ if(!types[path]){res.statusCode=404;return res.end()}
+ res.setHeader('content-type',types[path]);res.end(await readFile(new URL('.'+path,root)));
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch();
+try{
+ const page=await browser.newPage({...devices['Pixel 7'],viewport:{width:360,height:740},timezoneId:'America/New_York'});
+ page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.clock.setFixedTime(new Date('2026-12-28T18:56:00Z'));
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ const mount=(user,data)=>page.evaluate(async({user,data})=>{
+  const people=[['ann','Ann','admin'],['ben','Ben','caregiver'],['cara','Cara','caregiver']].map(([user_id,display_name,role])=>({team_id:'t',user_id,display_name,role,active:true}));
+  const db=window.db={kappy_members:people,...data};window.calls=[];
+  const from=table=>{let rows=db[table]??=[],one=false;const q={};
+   for(const m of ['select','order'])q[m]=()=>q;
+   q.eq=(k,v)=>{rows=rows.filter(r=>!(k in r)||r[k]===v);return q};q.neq=(k,v)=>{rows=rows.filter(r=>r[k]!==v);return q};q.is=(k,v)=>{rows=rows.filter(r=>(r[k]??null)===v);return q};
+   q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};q.gte=(k,v)=>{rows=rows.filter(r=>r[k]>=v);return q};
+   q.maybeSingle=()=>{one=true;return q};q.insert=q.upsert=row=>{calls.push([table,row]);db[table].push(row);return q};
+   q.then=(ok,bad)=>Promise.resolve({data:one?rows[0]??null:rows}).then(ok,bad);return q};
+  const {mountWorkRecords}=await import('/work-records.js');
+  await mountWorkRecords({from,rpc:async()=>({data:people})},document.getElementById('hours'),{id:user},'t');
+ },{user,data});
+ const text=()=>page.locator('#hours').innerText(),opener=t=>page.locator('summary',{hasText:t});
+ const shot=async name=>{if(process.env.SHOTS)await page.locator('#hours').screenshot({path:process.env.SHOTS+'/'+name+'.png'})};
+ // Everything that can be tapped is large, and neighbours never touch.
+ const checkLayout=async()=>{
+  assert.doesNotMatch(await text(),/\d{4}-\d\d-\d\d|T\d\d:\d\d|undefined|NaN|Invalid/,'dates are written for people');
+  const boxes=await page.locator('#hours :is(button,summary):visible').evaluateAll(x=>x.map(n=>{const r=n.getBoundingClientRect();return {name:n.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom}}));
+  for(const b of boxes)assert.ok(b.bottom-b.top>=48,b.name+' is at least 48px tall');
+  for(const a of boxes)for(const b of boxes)if(a!==b&&a.left<b.right&&b.left<a.right&&b.top>=a.top)assert.ok(b.top-a.bottom>=11.5,a.name+' and '+b.name+' are spaced apart');
+  assert.equal(await page.evaluate(()=>Math.max(0,...[...document.querySelectorAll('#hours, #hours *')].map(n=>n.getBoundingClientRect().right-innerWidth))),0,'nothing runs off the screen');
+  assert.equal(await page.locator('#hours table').evaluateAll(x=>x.some(t=>t.scrollWidth>t.clientWidth)),false,'no table is cut off');
+ };
+
+ await mount('ann',{});await checkLayout();await shot('empty');
+ assert.match(await text(),/Sun, Dec 20, 12:00\sPM to Sun, Dec 27, 12:00\sPM/);
+ assert.doesNotMatch(await text(),/missing|Awaiting/,'no reminder for a timesheet nobody can send');
+ for(const name of ['Set hourly rates','Add a shift','Add extra work','Add an expense','Record a check'])await opener(name).tap();
+ await checkLayout();await shot('open');
+ await page.getByLabel('Ben',{exact:true}).fill('25');await page.getByRole('button',{name:'Save rate for Ben'}).tap();
+ await page.getByText('Rate saved for Ben').waitFor();
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_rates',{team_id:'t',user_id:'ben',rate:25}]);
+ await page.getByLabel('Type of work').selectOption('errand');await page.getByLabel('Hours',{exact:true}).fill('1.5');await page.getByRole('button',{name:'Save extra work'}).tap();
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='kappy_work_entries'));
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_work_entries',{work_date:'2026-12-28',hours:1.5,notes:'',category:'errand',team_id:'t',worker_id:'ann'}]);
+ await opener('Add an expense').tap();await page.getByLabel('Amount ($)').first().fill('12.37');await page.getByLabel('What was it for?').fill('Milk');await page.getByRole('button',{name:'Save expense'}).tap();
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='kappy_expenses'));
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_expenses',{spent_on:'2026-12-28',amount:12.37,description:'Milk',category:'groceries',team_id:'t',worker_id:'ann',receipt_path:null}]);
+
+ const shift=(id,who,starts_at,ends_at)=>({id,team_id:'t',kind:'shift',status:'approved',assigned_to:who,starts_at,ends_at});
+ const work=(id,worker_id,work_date,status)=>({id,team_id:'t',worker_id,work_date,category:'errand',hours:2,hourly_rate:25,notes:'Pharmacy',status});
+ const busy={
+  kappy_calendar_entries:[shift('a','ben','2026-12-21T13:00:00.000Z','2026-12-22T01:00:00.000Z'),shift('b','cara','2026-12-22T02:00:00.000Z','2026-12-22T14:00:00.000Z'),shift('c',null,'2026-12-30T13:00:00.000Z','2026-12-31T01:00:00.000Z')],
+  kappy_shift_amendments:[{shift_id:'a',worker_id:'ben',team_id:'t',status:'approved',actual_start:'2026-12-21T13:00:00.000Z',actual_end:'2026-12-22T02:00:00.000Z',reason:'Stayed late',shift:{starts_at:'2026-12-21T13:00:00.000Z',ends_at:'2026-12-22T01:00:00.000Z'}}],
+  kappy_billing_rates:[{user_id:'ben',rate:25},{user_id:'cara',rate:25}],
+  kappy_work_entries:[work('w1','cara','2026-12-23','approved'),work('w2','ben','2026-12-28','approved'),work('w3','cara','2026-12-28','pending')],
+  kappy_expenses:[{id:'e',worker_id:'ben',spent_on:'2026-12-22',category:'groceries',description:'Groceries',amount:40},{id:'f',worker_id:'cara',spent_on:'2026-12-28',category:'supplies',description:'Gloves',amount:12.5}],
+  kappy_payments:[{id:'p',worker_id:'ben',amount:325,check_number:'104',written_on:'2026-12-28',delivery_note:'Kitchen drawer',received_at:null}]};
+ await mount('ann',busy);await checkLayout();await opener('See each person').tap();await checkLayout();await shot('busy');
+ const page1=await text();
+ assert.match(page1,/Pay\s+\$675\.00\s+Expenses\s+\$40\.00\s+Total\s+\$715\.00/,'13 + 12 + 2 hours at $25, plus groceries');
+ assert.match(page1,/Extra work\s+2 hours\s+Pay\s+\$50\.00\s+Expenses\s+\$12\.50\s+Total\s+\$62\.50/,'pending work is not counted');
+ assert.match(page1,/Ben, 2 hours\s+\$50\.00/);
+ await page.getByRole('button',{name:'Approve weekly statement'}).tap();await page.getByRole('button',{name:'Print or save as PDF'}).waitFor();
+ const saved=await page.evaluate(()=>calls.find(c=>c[0]==='kappy_billing_statements')[1]);
+ assert.equal(saved.period_end,'2026-12-27T17:00:00.000Z');assert.deepEqual(saved.snapshot.lines.map(l=>[l.worker,l.scheduled,l.actual,l.amount]),[['Ben',12,13,325],['Cara',12,12,300],['Cara',0,2,50]]);
+ await checkLayout();
+
+ // The database only returns a caregiver's own rows.
+ const only=Object.fromEntries(Object.entries(busy).map(([k,v])=>[k,k==='kappy_calendar_entries'?v:v.filter(r=>(r.worker_id||r.user_id)==='ben')]));
+ await mount('ben',only);await checkLayout();await shot('caregiver');
+ const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|Cara/,'a caregiver sees only their own records');
+ await page.getByRole('button',{name:'Confirm check received'}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('PASS: My Hours has large spaced buttons, readable dates, no cut-off table, and saves the same records as before');
+}finally{await browser.close();server.close()}

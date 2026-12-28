@@ -355,3 +355,40 @@
 @media(max-width:680px){#live-workspace .kappy-chat-typing .kappy-live-nav{display:none!important}#live-workspace .kappy-chat-typing .kappy-chat-compose:not([hidden]){position:fixed!important;bottom:var(--chat-keyboard-bottom,0px);left:0;right:0;z-index:110;background:#fffdf8;padding:10px 12px;margin:0;border-top:1px solid #d4ddcf;box-shadow:0 -3px 12px #17473715;display:flex;flex-wrap:nowrap;align-items:center}#live-workspace .kappy-chat-typing .kappy-chat-compose textarea{min-width:0;min-height:48px;max-height:100px;font-size:16px}#live-workspace .kappy-chat-typing .kappy-chat-conversation{min-height:80px;max-height:max(80px,calc(var(--chat-visible-height,100dvh) - 160px))}#live-workspace .kappy-chat-typing .kappy-chat{padding-bottom:100px}}
 
 .kappy-pay-approval{padding:.75rem 0;border-top:1px solid #dcebdc}.kappy-pay-approval p{margin:.25rem 0}.kappy-pay-approval button{min-height:44px;margin:.5rem .5rem 0 0;padding:.5rem 1rem}
+
+/* My Hours: separate cards, full-width buttons, one figure per line */
+#live-workspace .kappy-hours{background:transparent;border:0;padding:0}
+#live-workspace .kappy-hours>.card{padding:18px;margin:0 0 16px}
+#live-workspace .kappy-hours h2{font-size:22px;margin:0 0 10px}
+#live-workspace .kappy-hours h3{font-size:17px;margin:18px 0 6px}
+#live-workspace .kappy-hours p{margin:8px 0;line-height:1.45}
+#live-workspace .kappy-hours p:empty{display:none}
+#live-workspace .kappy-hours button,#live-workspace .kappy-opener>summary{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:14px 0 0;padding:12px 16px;border:1.5px solid #7d9c86;border-radius:13px;background:#eaf2e8;color:#174737;font-size:16px;font-weight:700;text-align:center;cursor:pointer}
+#live-workspace .kappy-hours button.kappy-primary{background:#174737;border-color:#174737;color:#fff}
+#live-workspace .kappy-hours button:disabled{opacity:.5;cursor:default}
+#live-workspace .kappy-opener{margin:0;padding:0;border:0;background:transparent}
+#live-workspace .kappy-opener>summary{justify-content:space-between;list-style:none;text-align:left}
+#live-workspace .kappy-opener>summary::-webkit-details-marker{display:none}
+#live-workspace .kappy-opener>summary::after{content:"";flex:none;width:9px;height:9px;margin:-4px 4px 0 12px;border:solid #174737;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#live-workspace .kappy-opener[open]>summary::after{margin-top:6px;transform:rotate(225deg)}
+#live-workspace .kappy-opener>summary:focus-visible{outline:3px solid #b68136;outline-offset:2px}
+#live-workspace .kappy-opener-body{padding:14px 2px 8px}
+#live-workspace .kappy-hours input,#live-workspace .kappy-hours select{min-height:50px;font-size:16px}
+#live-workspace .kappy-field{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0 0 12px;font-size:14px;font-weight:650}
+#live-workspace .kappy-rate-row{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:12px;align-items:end;margin-bottom:14px}
+#live-workspace .kappy-rate-row .kappy-field,#live-workspace .kappy-rate-row button{margin:0}
+#live-workspace .kappy-totals{margin:12px 0}
+#live-workspace .kappy-totals div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #e4e9e0}
+#live-workspace .kappy-totals dd{margin:0;font-weight:650;white-space:nowrap}
+#live-workspace .kappy-hours>.card>.kappy-totals div:last-child,#live-workspace .kappy-sum div:last-child{border-bottom:0;font-size:20px;font-weight:800;color:#174737}
+#live-workspace .kappy-hours>.card>.kappy-totals div:last-child dd,#live-workspace .kappy-sum div:last-child dd{font-weight:800}
+#live-workspace .kappy-hours table{display:table;width:100%;font-size:14px}
+#live-workspace .kappy-hours th,#live-workspace .kappy-hours td{padding:10px 6px 10px 0;text-align:left;vertical-align:top;white-space:normal}
+#live-workspace .kappy-hours :is(th,td):not(:first-child){text-align:right;white-space:nowrap}
+#live-workspace .kappy-state{display:inline-block;padding:5px 11px;border-radius:20px;background:#fbecd0;color:#6b4710;font-size:14px;font-weight:700}
+#live-workspace .kappy-state.approved{background:#dcebdc;color:#174737}
+#live-workspace .kappy-warning{padding:10px 12px;border-radius:10px;background:#fbecd0;color:#6b4710}
+#live-workspace .kappy-shift-row{padding:14px 0;border-top:1px solid #dcebdc}
+#live-workspace .kappy-shift-row p{margin:4px 0}
+#live-workspace .kappy-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#live-workspace .kappy-hours [role=status]:not(:empty){position:sticky;top:8px;z-index:5;padding:10px 12px;border-radius:10px;background:#dcebdc;color:#174737;font-weight:650}
