@@ -17,6 +17,7 @@ jobs:
           node --check auth.js
           node --check live-workspace.js
           node --check calendar-days.js
+          node --check schedule-requests.js
       - name: Run prototype tests
         run: node --test tests/*.test.mjs
       - name: Check database access rules in a throwaway Postgres
@@ -35,5 +36,7 @@ jobs:
         run: node tests/live-workspace-browser.mjs
       - name: Run My Hours screen test
         run: node tests/my-hours-browser.mjs
+      - name: Run Care Steward approval test
+        run: node tests/schedule-requests-browser.mjs
       - name: Verify version header
         run: grep -Eq 'Kappy v[0-9]+\.[0-9]+\.[0-9]+-beta' index.html
