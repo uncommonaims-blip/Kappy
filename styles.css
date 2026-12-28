@@ -356,3 +356,4 @@
 
 .kappy-pay-approval{padding:.75rem 0;border-top:1px solid #dcebdc}.kappy-pay-approval p{margin:.25rem 0}.kappy-pay-approval button{min-height:44px;margin:.5rem .5rem 0 0;padding:.5rem 1rem}
 .kappy-deleted-team{padding:.75rem 0;border-top:1px solid #dcebdc}.kappy-deleted-team p{margin:.25rem 0}.kappy-deleted-team button{min-height:44px;padding:.5rem 1rem}
+#kappy-app .kappy-member-profile .kappy-danger{background:#a3271f;border-color:#a3271f;color:#fff}#kappy-app .kappy-member-profile .kappy-danger:disabled{opacity:.45}#kappy-app .kappy-member-profile .kappy-danger~button{background:#fff;color:#174737;border:1px solid #174737}

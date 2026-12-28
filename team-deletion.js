@@ -26,7 +26,7 @@ export function deleteTeam(client,team,members,onDeleted){
   const {count}=await client.from('kappy_calendar_entries').select('id',{count:'exact',head:true}).eq('team_id',team.id).eq('kind','shift').eq('status','approved').gt('ends_at',new Date().toISOString());
   open.disabled=false;
   const others=members.length,names=others>3?others+' other people':new Intl.ListFormat('en').format(members.map(m=>m.display_name)),form=el('form'),input=el('input'),label=el('label','Type the team name, '+team.name+', to confirm'),go=el('button','Delete '+team.name),cancel=el('button','Cancel'),status=el('p');
-  status.setAttribute('role','status');input.required=true;input.autocomplete='off';label.append(input);go.type='submit';go.disabled=true;cancel.type='button';cancel.onclick=()=>dialog.close();
+  status.setAttribute('role','status');input.required=true;input.autocomplete='off';label.append(input);go.type='submit';go.className='kappy-danger';go.disabled=true;cancel.type='button';cancel.onclick=()=>dialog.close();
   input.oninput=()=>{go.disabled=input.value.trim().toLowerCase()!==team.name.trim().toLowerCase()};
   form.append(el('h3','Delete '+team.name+'?'),
    el('p',(others?'You and '+names+' lose':'You are the only person on this team. You lose')+' access right away to its calendar, messages, care notes, hours and pay records.'),
