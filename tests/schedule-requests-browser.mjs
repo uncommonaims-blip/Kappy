@@ -1,0 +1,59 @@
+// The Care Steward approves a request on a phone-sized screen, with made-up people and an in-memory database.
+import {chromium,devices} from 'playwright';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const root=new URL('../',import.meta.url),types={'/styles.css':'text/css','/team-notifications.js':'text/javascript','/schedule-requests.js':'text/javascript','/calendar-days.js':'text/javascript'};
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://x').pathname;
+ if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
+ if(!types[path]){res.statusCode=404;return res.end()}
+ res.setHeader('content-type',types[path]);res.end(await readFile(new URL('.'+path,root)));
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch();
+try{
+ const page=await browser.newPage({...devices['Pixel 7'],timezoneId:'America/New_York'});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ const mount=role=>page.evaluate(async role=>{
+  const people=[['ann','Ann',role],['ben','Ben','caregiver'],['cara','Cara','caregiver'],['dev','Dev','caregiver']].map(([user_id,display_name,role])=>({team_id:'t',user_id,display_name,role}));
+  const row=(id,kind,who,starts_at,ends_at,more={})=>({id,team_id:'t',kind,status:kind==='shift'?'approved':kind==='request'?'pending':'recorded',title:'',created_by:who,assigned_to:kind==='shift'?who:null,starts_at,ends_at,...more});
+  const db=window.db={kappy_members:people,kappy_notifications:[],kappy_calendar_entries:[
+   row('r1','request','ben','2026-12-29T05:00:00Z','2026-12-30T04:59:59Z',{title:'Day off'}),row('r2','request','cara','2027-01-05T05:00:00Z','2027-01-06T04:59:59Z'),
+   row('s1','shift','ben','2026-12-29T13:00:00Z','2026-12-30T01:00:00Z'),row('s2','shift','dev','2026-12-29T13:00:00Z','2026-12-30T01:00:00Z'),
+   row('gone','shift','ben','2026-12-30T01:00:00Z','2026-12-30T13:00:00Z',{status:'declined'})]};
+  const from=table=>{let rows=db[table];const q={};for(const m of ['select','order','limit'])q[m]=()=>q;
+   q.eq=(k,v)=>{rows=rows.filter(r=>r[k]===v);return q};q.lt=(k,v)=>{rows=rows.filter(r=>Date.parse(r[k])<Date.parse(v));return q};q.gt=(k,v)=>{rows=rows.filter(r=>Date.parse(r[k])>Date.parse(v));return q};
+   q.then=(ok,bad)=>Promise.resolve({data:rows}).then(ok,bad);return q};
+  window.sent=[];window.changed=0;
+  const rpc=async(name,args)=>{if(name==='kappy_member_directory')return {data:people};sent.push([name,args]);if(window.fail)return {error:Error('That person is already working then')};
+   db.kappy_calendar_entries.find(r=>r.id===args.p_request).status=args.p_approve?'approved':'declined';for(const c of args.p_changes)db.kappy_calendar_entries.find(r=>r.id===c.shift).assigned_to=c.to;return {data:null}};
+  const {mountTeamNotifications}=await import('/team-notifications.js');
+  const host=document.getElementById('live-workspace');host.replaceChildren();await mountTeamNotifications({from,rpc},host,{id:'ann'},'t',()=>{changed++});
+ },role);
+ await mount('caregiver');assert.equal(await page.locator('.kappy-request').count(),0,'only the Care Steward sees approvals');
+ await mount('admin');
+ const ben=page.locator('.kappy-request',{hasText:'Day off'}),approve=ben.getByRole('button',{name:'Approve'}),status=page.getByRole('status').filter({hasText:/\w/});
+ assert.match(await ben.innerText(),/Ben · Tue, Dec 29/);
+ assert.equal(await ben.locator('select').count(),1,'a cancelled shift is not listed');
+ assert.deepEqual(await ben.locator('option').allInnerTexts(),['Choose who works it','Ann · nothing else scheduled','Cara · nothing else scheduled','Dev · already working','Leave it open','Keep Ben']);
+ assert.ok(await ben.locator('option',{hasText:'Dev'}).evaluate(o=>o.disabled));
+ assert.ok(await approve.isDisabled(),'cannot approve before choosing');
+ await ben.locator('select').selectOption('cara');
+ if(process.env.SHOT)await page.screenshot({path:process.env.SHOT,fullPage:true});
+ await page.evaluate(()=>{window.fail=true});await approve.click();
+ await status.filter({hasText:'Not saved: That person is already working then'}).waitFor();
+ assert.equal(await page.evaluate(()=>changed),0);assert.ok(await approve.isEnabled(),'can try again');
+ await page.evaluate(()=>{window.fail=false;window.sent=[]});await approve.click();
+ await status.filter({hasText:'Approved'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>sent),[['kappy_decide_request',{p_request:'r1',p_approve:true,p_from:'2026-12-29T05:00:00.000Z',p_to:'2026-12-30T05:00:00.000Z',p_changes:[{shift:'s1',to:'cara'}]}]]);
+ assert.equal(await page.evaluate(()=>changed),1,'the calendar reloads');
+ assert.equal(await ben.count(),0,'the request leaves the list');
+ const cara=page.locator('.kappy-request');assert.match(await cara.innerText(),/No upcoming shifts/);
+ await cara.getByRole('button',{name:'Decline'}).click();await status.filter({hasText:'Declined'}).waitFor();
+ assert.equal(await page.locator('.kappy-request').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: approving a request sends the chosen caregiver with it; declining changes nothing');
+}finally{await browser.close();server.close()}
