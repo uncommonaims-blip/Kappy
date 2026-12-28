@@ -353,3 +353,11 @@
 #live-workspace .kappy-chat.chat-open .kappy-chat-picker{display:none!important}#live-workspace .kappy-chat:not(.chat-open) .kappy-chat-picker>summary{display:none}#live-workspace .kappy-chat [hidden]{display:none!important}#live-workspace .kappy-chat-header>button{background:transparent;border:0;padding:4px;min-width:44px;min-height:44px}#live-workspace .kappy-chat.chat-open .kappy-chat-conversation{min-height: min(30dvh,220px)}#live-workspace .kappy-chat-compose textarea{resize:none}#live-workspace:has([data-pane=messages]:not([hidden]))>section>button:last-child{display:none}
 
 @media(max-width:680px){#live-workspace .kappy-chat-typing .kappy-live-nav{display:none!important}#live-workspace .kappy-chat-typing .kappy-chat-compose:not([hidden]){position:fixed!important;bottom:var(--chat-keyboard-bottom,0px);left:0;right:0;z-index:110;background:#fffdf8;padding:10px 12px;margin:0;border-top:1px solid #d4ddcf;box-shadow:0 -3px 12px #17473715;display:flex;flex-wrap:nowrap;align-items:center}#live-workspace .kappy-chat-typing .kappy-chat-compose textarea{min-width:0;min-height:48px;max-height:100px;font-size:16px}#live-workspace .kappy-chat-typing .kappy-chat-conversation{min-height:80px;max-height:max(80px,calc(var(--chat-visible-height,100dvh) - 160px))}#live-workspace .kappy-chat-typing .kappy-chat{padding-bottom:100px}}
+
+/* Schedule requests waiting for the Care Steward */
+#live-workspace .kappy-request{border-top:1px solid #dce7dd;padding:14px 0;display:flex;flex-wrap:wrap;gap:10px}
+#live-workspace .kappy-request>strong,#live-workspace .kappy-request>p,#live-workspace .kappy-request>label{flex:1 1 100%;margin:0}
+#live-workspace .kappy-request select{display:block;margin-top:6px;min-height:46px}
+#live-workspace .kappy-request button{flex:1;min-height:46px;border-radius:11px;border:1px solid #7d9c86;background:#fffdf8;color:#174737;font-weight:700}
+#live-workspace .kappy-request button:first-of-type{background:#174737;color:#fff;border-color:#174737}
+#live-workspace .kappy-request button:disabled{opacity:.5}

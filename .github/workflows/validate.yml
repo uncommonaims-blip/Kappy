@@ -17,6 +17,7 @@ jobs:
           node --check auth.js
           node --check live-workspace.js
           node --check calendar-days.js
+          node --check schedule-requests.js
       - name: Run prototype tests
         run: node --test tests/*.test.mjs
       - name: Install Chromium browser test dependencies
@@ -27,5 +28,7 @@ jobs:
         run: node tests/mobile-browser.mjs
       - name: Run signed-in calendar and chat test
         run: node tests/live-workspace-browser.mjs
+      - name: Run Care Steward approval test
+        run: node tests/schedule-requests-browser.mjs
       - name: Verify version header
         run: grep -Eq 'Kappy v[0-9]+\.[0-9]+\.[0-9]+-beta' index.html
