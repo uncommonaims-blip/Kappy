@@ -2,6 +2,7 @@ import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
 import {mountTeamNotifications} from './team-notifications.js';
 import { mountWorkRecords } from "./work-records.js";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.21-beta";
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -10,7 +11,7 @@ export function mountLiveWorkspace(client, host, user) {
   root.className='card';
   root.setAttribute('aria-label','Live care team workspace');
   host.append(root);
-  let inboxReset=null, directName='', chatOpen=false, teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
+  let inboxReset=null, calendarReload=null, directName='', chatOpen=false, teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
   const message=text=>{const p=el('p',text);p.setAttribute('role','status');return p};
   async function call(promise){const {data,error}=await promise;if(error)throw error;return data}
@@ -43,7 +44,7 @@ export function mountLiveWorkspace(client, host, user) {
       const spriteNames={"home":"home","calendar":"calendar","messages":"messages","wellbeing":"care-notes","payroll":"hours","people":"team"};function sprite(id){const node=el('span');node.className='kappy-sprite';node.dataset.icon=spriteNames[id]||id;node.setAttribute('aria-hidden','true');return node}const panes={};const content=el('div');root.append(content,nav);
       for(const [id,name] of [['home','Home'],['calendar','Calendar'],['messages','Messages'],['wellbeing','Care Notes'],['payroll','My Hours'],['people','Team']]){
         const button=el('button');button.type='button';button.dataset.liveTab=id;button.setAttribute('aria-label',name);button.title=name;button.append(sprite(id));
-        button.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}activate()});nav.append(button);
+        button.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()});nav.append(button);
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
@@ -63,12 +64,12 @@ export function mountLiveWorkspace(client, host, user) {
         const b=el('button');b.type='button';b.className='kappy-home-choice';
         const symbol=sprite(id);
         const name=el('strong',label);const sub=el('small',hint);
-        b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}activate()});choices.append(b);
+        b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()});choices.append(b);
       }
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
-      const [entries,posts,checks]=await Promise.all([
-        call(client.from('kappy_calendar_entries').select('id,title,kind,starts_at,ends_at,status').eq('team_id',teamId).order('starts_at',{ascending:false}).limit(25)),
+      const [participants,posts,checks]=await Promise.all([
+        call(client.rpc('kappy_member_directory',{p_team:teamId})),
         call(client.from('kappy_messages').select('id,body,channel,created_at').eq('team_id',teamId).is('conversation_id',null).order('created_at',{ascending:false}).limit(30)),
         call(client.from('kappy_wellbeing').select('id,observed_on,steps,mood').eq('team_id',teamId).order('observed_on',{ascending:false}).limit(15))
       ]);
@@ -81,9 +82,17 @@ export function mountLiveWorkspace(client, host, user) {
       const calendarStatus=el('p');calendarStatus.className='kappy-calendar-status';calendarStatus.setAttribute('role','status');
       const detail=el('div');detail.className='care-day-detail kappy-calendar-detail';
       const actions=el('div');actions.className='kappy-calendar-actions';
-      const isoDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
       const pretty=key=>new Date(key+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
-      function matching(key){return entries.filter(x=>x.starts_at.slice(0,10)<=key&&x.ends_at.slice(0,10)>=key)}
+      const nameOf=id=>id===user.id?'You':participants.find(m=>m.user_id===id)?.display_name||'Former member';
+      // Months load on demand. A month maps to its entries, 'loading' or 'failed', so a gap is never shown as an empty day.
+      let months=new Map();
+      function needMonth(month){
+        if(months.has(month))return;
+        const cache=months;cache.set(month,'loading');
+        loadMonth(client,teamId,month).then(rows=>cache.set(month,rows),()=>cache.set(month,'failed')).then(()=>{if(cache===months)drawMonth()});
+      }
+      const entriesFor=key=>{const rows=months.get(monthOf(key));return Array.isArray(rows)?rows.filter(x=>onDay(x,key)):[]};
+      calendarReload=()=>{months=new Map();drawMonth()};
       function chooseDay(key){
         if(rangeArmed&&rangeStart){
           rangeEnd=key<rangeStart?rangeStart:key;
@@ -96,6 +105,8 @@ export function mountLiveWorkspace(client, host, user) {
       function armRange(key){selectedDay=key;rangeStart=key;rangeEnd=null;rangeArmed=true;expandedDay=null;drawMonth()}
       function drawMonth(){
         monthCard.replaceChildren();
+        const shown=monthOf(isoDay(viewMonth)),selected=selectedDay||isoDay(new Date());
+        needMonth(shown);needMonth(monthOf(selected));
         const heading=el('div');heading.className='care-month-heading';
         const prev=el('button','‹'),next=el('button','›');prev.type=next.type='button';
         prev.setAttribute('aria-label','Previous month');next.setAttribute('aria-label','Next month');
@@ -117,7 +128,7 @@ export function mountLiveWorkspace(client, host, user) {
           if(key===rangeStart)btn.classList.add('kappy-range-start');
           if(key===rangeEnd)btn.classList.add('kappy-range-end');
           if(rangeArmed&&key===rangeStart)btn.classList.add('kappy-range-armed');
-          if(matching(key).length){const dot=el('span');dot.className='care-event-dot';btn.append(dot)}
+          if(entriesFor(key).length){const dot=el('span');dot.className='care-event-dot';btn.append(dot)}
           btn.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;holdTriggered=false;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{holdTriggered=true;armRange(key)},550)});
           for(const event of ['pointerup','pointercancel','pointerleave'])btn.addEventListener(event,()=>clearTimeout(holdTimer));
           btn.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(holdTimer);holdTriggered=true;armRange(key)});
@@ -126,13 +137,16 @@ export function mountLiveWorkspace(client, host, user) {
         }
         monthCard.append(grid);
         detail.replaceChildren();
-        const selected=selectedDay||isoDay(new Date());
-        const matches=matching(selected);
+        const state=months.get(monthOf(selected)),matches=entriesFor(selected);
+        const shifts=matches.filter(x=>x.kind==='shift'),others=matches.filter(x=>x.kind!=='shift');
+        const count=state==='loading'?'Loading…':state==='failed'?'Could not load':matches.length?matches.length+' item'+(matches.length===1?'':'s'):'Nothing scheduled';
         const summary=el('div');summary.className='kappy-calendar-summary';
-        const summaryText=el('span',pretty(selected)+' · '+(matches.length?matches.length+' item'+(matches.length===1?'':'s'):'Nothing scheduled'));
-        const more=el('button',expandedDay===selected?'Less':'Info');more.type='button';more.setAttribute('aria-label','Show details for '+pretty(selected));more.onclick=()=>{expandedDay=expandedDay===selected?null:selected;drawMonth()};
-        summary.append(summaryText,more);detail.append(summary);
-        if(expandedDay===selected){for(const item of matches)detail.append(el('p',(item.title||item.kind)+' · '+item.kind+' · '+item.status));if(!matches.length)detail.append(el('p','No team entries on this date.'))}
+        summary.append(el('span',pretty(selected)+' · '+count));
+        if(others.length){const more=el('button',expandedDay===selected?'Less':'Info');more.type='button';more.setAttribute('aria-label','Show details for '+pretty(selected));more.onclick=()=>{expandedDay=expandedDay===selected?null:selected;drawMonth()};summary.append(more)}
+        detail.append(summary);
+        for(const item of shifts)detail.append(el('p',describeEntry(item,nameOf)));
+        if(expandedDay===selected)for(const item of others)detail.append(el('p',describeEntry(item,nameOf)));
+        if([months.get(shown),state].includes('failed')){const retry=el('button','Calendar did not load. Try again');retry.type='button';retry.onclick=calendarReload;detail.append(retry)}
         monthCard.append(detail);
         calendarStatus.textContent=rangeArmed?'Range started: '+pretty(rangeStart)+'. Tap an end date.':rangeStart&&rangeEnd?'Selected '+pretty(rangeStart)+' through '+pretty(rangeEnd):'Tap a day to select it. Hold a day to select a date range.';
         monthCard.append(calendarStatus,actions);
@@ -181,7 +195,6 @@ export function mountLiveWorkspace(client, host, user) {
       const ps=el('p');ps.setAttribute('role','status');const pb=el('button','Save preferences');pb.type='button';pb.onclick=async()=>{pb.disabled=true;try{await call(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,shared_enabled:switches.shared_enabled.checked,private_enabled:switches.private_enabled.checked}));ps.textContent='Preferences saved'}catch(e){ps.textContent=e.message}finally{pb.disabled=false}};prefs.append(pb,ps);settings.append(prefs);
       const create=el('details');create.append(el('summary','New private conversation'));
       const cf=el('form'), ct=el('input');ct.placeholder='Conversation name';ct.required=true;ct.maxLength=100;cf.append(ct);
-      const participants=await call(client.rpc('kappy_member_directory',{p_team:teamId}));
       for(const member of participants.filter(m=>m.user_id!==user.id)){const label=el('label');const check=el('input');check.type='checkbox';check.value=member.user_id;label.append(check,document.createTextNode(member.display_name+' · '+member.role));cf.append(label)}
       const cb=el('button','Create conversation');cb.type='submit';const cs=el('p');cs.setAttribute('role','status');cf.append(cb,cs);create.append(cf);settings.append(create);
       cf.onsubmit=async e=>{e.preventDefault();cb.disabled=true;try{const ids=Array.from(cf.querySelectorAll('input:checked'),x=>x.value);if(!ids.length)throw Error('Select at least one participant');const id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:ct.value.trim(),p_users:ids}));channel='private:'+id;directName='';chatOpen=true;await refresh()}catch(err){cs.textContent=err.message}finally{cb.disabled=false}};
@@ -190,7 +203,10 @@ export function mountLiveWorkspace(client, host, user) {
       const chatError=el('p');chatError.className='kappy-chat-error';chatError.setAttribute('role','status');messages.append(chatError);
       const mf=el('form');mf.className='kappy-chat-compose';
       const body=el('textarea');body.required=true;body.maxLength=5000;body.rows=2;body.placeholder='Message the care team…';body.setAttribute('aria-label','Type a message');
-      const send=el('button','Send ➤');send.type='submit';mf.append(body,send);messages.append(mf);const coach=mountCommunicationCoach(mf,body);settings.append(coach);
+      const send=el('button','Send ➤');send.type='submit';
+      // Keep focus in the message box: losing it closes the keyboard and moves this button before the tap lands.
+      send.addEventListener('mousedown',e=>e.preventDefault());
+      mf.append(body,send);messages.append(mf);const coach=mountCommunicationCoach(mf,body);settings.append(coach);
 // Keep the composer inside the actual visible viewport on mobile keyboards.
       let keyboardBase=window.visualViewport?.height||window.innerHeight;
       function syncKeyboard(){const vv=window.visualViewport;const height=vv?.height||window.innerHeight;const focused=document.activeElement===body;const editing=focused&&(keyboardBase-height>100||window.matchMedia('(max-width:680px)').matches);root.classList.toggle('kappy-chat-typing',editing);if(editing){root.style.setProperty('--chat-keyboard-bottom',Math.max(0,window.innerHeight-height-(vv?.offsetTop||0))+'px');root.style.setProperty('--chat-visible-height',height+'px');conversation.scrollTop=conversation.scrollHeight}else if(!focused)keyboardBase=height}
