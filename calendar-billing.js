@@ -1,4 +1,4 @@
-import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.29-beta';
+import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.32-beta';
 export function billingPeriod(now=new Date()){
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',hourCycle:'h23'}).formatToParts(now);const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));const d=new Date(Date.UTC(+p.year,+p.month-1,+p.day));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)-1);return d.toISOString().slice(0,10);
 }
