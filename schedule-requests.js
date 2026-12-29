@@ -1,4 +1,4 @@
-import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.32-beta';
+import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.34-beta';
 const RANK={available:0,free:1,request:2,unavailable:3,working:4};
 const NOTE={available:'said available',free:'nothing else scheduled',request:'has an approved request',unavailable:'marked unavailable',working:'already working'};
 // The whole local days a request covers.

@@ -1,5 +1,5 @@
-import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.32-beta';
-import {billingPeriod,billingWeek,easternDay,weeklyStatement} from './supabase/functions/_shared/weekly-statement.js?v=0.9.32-beta';
+import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.34-beta';
+import {billingPeriod,billingWeek,easternDay,weeklyStatement} from './supabase/functions/_shared/weekly-statement.js?v=0.9.34-beta';
 export async function mountCalendarBilling(client,host,user,teamId,members,manager){
  const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
  const box=el('section');box.className='card';host.append(box);box.append(el('h2',manager?'Weekly statement':'Your shifts'));const status=el('p');status.setAttribute('role','status');box.append(status);
@@ -35,7 +35,7 @@ export async function mountCalendarBilling(client,host,user,teamId,members,manag
  else{const print=action('Print or save as PDF');print.onclick=()=>{const w=window.open('','_blank');if(!w){status.textContent='Allow popups to print';return}w.document.title='Kappy weekly statement';w.document.body.append(w.document.importNode(report,true));const style=w.document.createElement('style');style.textContent='body{font:14px Arial;margin:32px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:8px;text-align:left}dl div{display:flex;justify-content:space-between;padding:6px 0}dl div:last-child{font-weight:bold}';w.document.head.append(style);w.print()};result.append(print)}
  }catch(e){status.textContent=e.message}};
  if(manager){
-  // Each administrator turns the Monday email on for themselves. It goes to the address they sign in with.
+  // Each Care Steward turns the Monday email on for themselves. It goes to the address they sign in with.
   const note=el('p'),toggle=action('');let on=false;
   const show=()=>{note.textContent=on?'A PDF of last week\'s billing goes to '+user.email+' every Monday morning.':'Get last week\'s billing as a PDF, by email, every Monday morning.';toggle.textContent=on?'Stop Monday emails':'Email me every Monday'};
   toggle.onclick=async()=>{toggle.disabled=true;try{await q(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,weekly_billing_email:!on}));on=!on;show()}catch(e){note.textContent=e.message}finally{toggle.disabled=false}};
