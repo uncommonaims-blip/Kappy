@@ -38,6 +38,7 @@ try{
   };
   const {mountLiveWorkspace}=await import('/live-workspace.js');
   const rpc=async(name,args)=>{
+   if(name==='kappy_pending_requests')return {data:[{user_id:'new',display_name:'Test New',contact:'new@example.test'}]};
    if(name==='kappy_deleted_teams')return {data:db.deleted||[]};
    if(name==='kappy_delete_team'){const until='2027-01-11T17:00:00Z',[gone]=db.kappy_teams.splice(db.kappy_teams.findIndex(t=>t.id===args.p_team),1);db.deleted=[{team_id:gone.id,name:gone.name,deleted_by_name:'Test Me',deleted_at:'2026-12-28T15:00:00Z',restore_until:until,can_restore:true}];return {data:until}}
    return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
@@ -125,7 +126,14 @@ try{
  await page.evaluate(()=>{db.role='admin';db.kappy_teams.unshift({id:'old',name:'Old house'});for(const m of [...db.kappy_members]){m.role='admin';db.kappy_members.push({...m,team_id:'old'})}});
  await tab('wellbeing');await page.getByText('Refresh shared records').click();await page.getByLabel('Active team').selectOption('old');
  await page.getByText('Delete team…').waitFor({state:'attached'});await tab('people');
- await page.getByRole('button',{name:'Delete team…'}).click();await page.getByLabel(/Type the team name/).fill('Old house');await page.getByRole('button',{name:'Delete Old house'}).click();
+ // The admin role is called Care Steward everywhere on screen.
+ assert.match(await page.locator('.kappy-member-row').first().innerText(),/Care Steward/);
+ const roles=page.locator('select',{has:page.locator('option[value=admin]')});
+ assert.deepEqual(await roles.locator('option').allInnerTexts(),['Caregiver','Family','Care Steward']);assert.equal(await roles.inputValue(),'caregiver');
+ await page.locator('.kappy-member-row').first().scrollIntoViewIfNeeded();await shot('members');
+ await roles.selectOption('admin');await roles.scrollIntoViewIfNeeded();await shot('approve-role');
+ await page.getByRole('button',{name:'Delete team…'}).click();await shot('delete-team');assert.doesNotMatch(await page.locator('body').innerText(),/administrator/i);
+await page.getByLabel(/Type the team name/).fill('Old house');await page.getByRole('button',{name:'Delete Old house'}).click();
  const gone=page.locator('.kappy-notice',{hasText:'Old house was deleted.'});await gone.waitFor();
  await tab('wellbeing');assert.equal(await gone.count(),0,'the notice does not follow you to other screens');
  await tab('people');assert.equal(await gone.count(),0);assert.ok(await page.getByRole('button',{name:'Restore Old house'}).isVisible(),'the team can still be restored from the Team screen');
