@@ -1,12 +1,12 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.34-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.34-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.34-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.34-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.34-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.34-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.34-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.35-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.35-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.35-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.35-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.35-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.35-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.35-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
