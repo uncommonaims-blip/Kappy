@@ -87,7 +87,7 @@ try{
 
  // Choosing the financial manager and how long to wait for an approval.
  await opener('Financial manager').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('If nobody approves').selectOption('3');
- await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('If nobody approves it by Thursday at 7 AM').waitFor();await checkLayout();await shot('finance');
+ await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 7 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Financial manager'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_settings',{team_id:'t',finance_email:'fay@example.test',wait_days:3}]);
 
  // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.
