@@ -1,9 +1,9 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.30-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.30-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.30-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.30-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.32-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.32-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.32-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.32-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -15,6 +15,15 @@ export function mountLiveWorkspace(client, host, user) {
   let inboxReset=null, calendarReload=null, directName='', chatOpen=false, teamId=null, channel='general', activeTab=host.dataset.initialTab||'home', viewMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1), selectedDay=null;
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
   const message=text=>{const p=el('p',text);p.setAttribute('role','status');return p};
+  const notice=text=>{const p=message(text);p.className='kappy-notice';return p};
+  // A heading with a small "i" button; the explanation stays hidden until it is tapped.
+  const titleWithInfo=(title,text)=>{
+    const row=el('div'),button=el('button'),mark=el('span','i'),info=el('p',text);
+    row.className='kappy-title-row';button.type='button';button.className='kappy-info';button.setAttribute('aria-label','About '+title);button.setAttribute('aria-expanded','false');mark.setAttribute('aria-hidden','true');button.append(mark);
+    info.className='kappy-info-text';info.hidden=true;
+    button.onclick=()=>{info.hidden=!info.hidden;button.setAttribute('aria-expanded',String(!info.hidden))};
+    row.append(el('h3',title),button);return [row,info];
+  };
   async function call(promise){const {data,error}=await promise;if(error)throw error;return data}
   let chatSubscription=null;
   async function refresh(){
@@ -24,7 +33,7 @@ export function mountLiveWorkspace(client, host, user) {
     try {
       const token=sessionStorage.getItem('kappy-invite');
       if(token){
-        try{const state=await call(client.rpc('kappy_request_join',{p_token:token,p_name:user.user_metadata?.kappy_display_name||'Caregiver'}));sessionStorage.removeItem('kappy-invite');const url=new URL(location.href);url.searchParams.delete('invite');history.replaceState(null,'',url);root.append(message(state==='pending'?'Membership requested. Waiting for approval.':state==='declined'?'Membership request declined.':'Membership approved.'))}catch(err){root.append(message('Invitation: '+err.message));}
+        try{const state=await call(client.rpc('kappy_request_join',{p_token:token,p_name:user.user_metadata?.kappy_display_name||'Caregiver'}));sessionStorage.removeItem('kappy-invite');const url=new URL(location.href);url.searchParams.delete('invite');history.replaceState(null,'',url);root.append(notice(state==='pending'?'Membership requested. Waiting for approval.':state==='declined'?'Membership request declined.':'Membership approved.'))}catch(err){root.append(notice('Invitation: '+err.message));}
       }
       const requests=await call(client.from('kappy_join_requests').select('status').eq('user_id',user.id));
       const teams=await call(client.from('kappy_teams').select('id,name').order('created_at'));
@@ -47,9 +56,11 @@ export function mountLiveWorkspace(client, host, user) {
       const spriteNames={"home":"home","calendar":"calendar","messages":"messages","wellbeing":"care-notes","payroll":"hours","people":"team"};function sprite(id){const node=el('span');node.className='kappy-sprite';node.dataset.icon=spriteNames[id]||id;node.setAttribute('aria-hidden','true');return node}const panes={};const content=el('div');root.append(content,nav);
       for(const [id,name] of [['home','Home'],['calendar','Calendar'],['messages','Messages'],['wellbeing','Care Notes'],['payroll','My Hours'],['people','Team']]){
         const button=el('button');button.type='button';button.dataset.liveTab=id;button.setAttribute('aria-label',name);button.title=name;button.append(sprite(id));
-        button.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()});nav.append(button);
+        button.addEventListener('click',()=>openTab(id));nav.append(button);
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
+      // One-time notices belong to the screen they appeared on, so they go away when you move on.
+      function openTab(id){activeTab=id;for(const n of root.querySelectorAll('.kappy-notice'))n.remove();if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()}
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
       if(host.dataset.initialTab){activeTab=host.dataset.initialTab;delete host.dataset.initialTab}activate();
       // Four clear entry points, with the existing live screens one tap away.
@@ -67,7 +78,7 @@ export function mountLiveWorkspace(client, host, user) {
         const b=el('button');b.type='button';b.className='kappy-home-choice';
         const symbol=sprite(id);
         const name=el('strong',label);const sub=el('small',hint);
-        b.append(symbol,name,sub);b.addEventListener('click',()=>{activeTab=id;if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()});choices.append(b);
+        b.append(symbol,name,sub);b.addEventListener('click',()=>openTab(id));choices.append(b);
       }
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
@@ -258,7 +269,7 @@ export function mountLiveWorkspace(client, host, user) {
       const wellbeing=section('Recent check-ins',checks,x=>x.observed_on+' · '+(x.mood||'Mood not recorded')+(x.steps==null?'':' · '+x.steps+' steps'));
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(el('h3','Tap & Track'),el('p','Tap what happened. Kappy records the time automatically.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityLog=el('div');activityLog.className='kappy-activity-log';
@@ -382,7 +393,7 @@ export function mountLiveWorkspace(client, host, user) {
         panes.people.append(invitations);
       }
       panes.people.append(deletedTeams(client,deleted,refresh));
-      if(isAdmin&&deleted)panes.people.append(deleteTeam(client,teams.find(t=>t.id===teamId),memberData.filter(m=>m.user_id!==user.id),async until=>{const name=teams.find(t=>t.id===teamId).name;teamId=null;channel='general';chatOpen=false;directName='';await refresh();root.prepend(message(name+' was deleted. You can restore it from the Team screen until '+until+'.'))}));
+      if(isAdmin&&deleted)panes.people.append(deleteTeam(client,teams.find(t=>t.id===teamId),memberData.filter(m=>m.user_id!==user.id),async until=>{const name=teams.find(t=>t.id===teamId).name;teamId=null;channel='general';chatOpen=false;directName='';await refresh();root.prepend(notice(name+' was deleted. You can restore it at the bottom of this screen until '+until+'.'))}));
       const workHost=el('div');panes.payroll.append(workHost);await mountWorkRecords(client,workHost,user,teamId);
       const reload=el('button','Refresh shared records');reload.type='button';reload.addEventListener('click',refresh);root.append(reload);
     } catch(err){root.append(message('Shared workspace unavailable: '+err.message))}
