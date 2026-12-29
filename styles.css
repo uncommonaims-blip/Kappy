@@ -210,15 +210,20 @@
 
 /* Beta Tap & Track */
 #live-workspace .kappy-activity-panel{background:#f8fbf7;border:1px solid #dbe8dc;border-radius:20px;padding:16px;margin-bottom:18px}
-#live-workspace .kappy-activity-panel>h3{margin:0 0 5px;font-size:22px}
-#live-workspace .kappy-activity-panel>p{margin:0 0 14px;color:#536b59}
-#live-workspace .kappy-activity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#live-workspace .kappy-activity-button{min-height:110px;border:2px solid #dbe8dc;border-radius:18px;background:white;color:#284a35;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:12px 6px}
+#live-workspace .kappy-title-row{display:flex;align-items:center;gap:2px;margin:-8px 0 4px}
+#live-workspace .kappy-title-row h3{margin:0;font-size:22px}
+#live-workspace .kappy-info{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}
+#live-workspace .kappy-info span{display:grid;place-items:center;width:22px;height:22px;border:2px solid #285746;border-radius:50%;color:#285746;font:700 14px/1 Georgia,serif}
+#live-workspace .kappy-info[aria-expanded=true] span{background:#285746;color:#fff}
+#live-workspace .kappy-info-text{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:#e4eee6;color:#284a35}
+#live-workspace .kappy-info-text[hidden]{display:none}
+#live-workspace .kappy-activity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+#live-workspace .kappy-activity-button{min-height:110px;border:1px solid #a9c4ae;border-radius:18px;background:linear-gradient(#fff,#eaf3ea);box-shadow:0 4px 0 #8fb097,0 7px 12px #17473726;cursor:pointer;touch-action:manipulation;transition:transform .08s,box-shadow .08s;color:#284a35;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:12px 6px}
 #live-workspace .kappy-activity-button .kappy-emoji-symbol{font-size:37px;line-height:1.2}
 #live-workspace .kappy-activity-button strong{text-align:center;font-size:15px}
-#live-workspace .kappy-activity-button:active{background:#dceee0}
+#live-workspace .kappy-activity-button:active{background:#dceee0;transform:translateY(4px);box-shadow:0 0 0 #8fb097,0 1px 3px #17473726}
 #live-workspace .kappy-activity-button:disabled{opacity:.65}
-#live-workspace .kappy-activity-add{margin-top:12px;min-height:48px;width:100%;border:2px dashed #abc8b0;background:transparent;color:#285746;border-radius:14px}
+#live-workspace .kappy-activity-add{margin-top:20px;min-height:48px;width:100%;border:2px dashed #abc8b0;background:transparent;color:#285746;border-radius:14px}
 #live-workspace .kappy-custom-activity[hidden]{display:none}
 #live-workspace .kappy-custom-activity{display:flex;gap:8px;margin-top:10px}
 #live-workspace .kappy-custom-activity input{min-width:0;flex:1}
