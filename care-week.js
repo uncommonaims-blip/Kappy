@@ -72,7 +72,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
       const row=el('button'),words=el('span');row.type='button';words.append(el('small',marks[level].word),el('strong',group.map(w=>w.item.name).join(', ')));row.append(symbol(level,36),words);
       row.onclick=()=>cards.get(group[0].item.key).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});top.append(row);
     }
-    if(!top.children.length)top.append(el('p',ranges.length?'Nothing to judge yet this week.':canSetRanges?'Set a range on a chart below to see checks, triangles and circles.':'The family or an administrator can set ranges to show checks, triangles and circles.'));
+    if(!top.children.length)top.append(el('p',ranges.length?'Nothing to judge yet this week.':canSetRanges?'Set a range on a chart below to see checks, triangles and circles.':'The family or the Care Steward can set ranges to show checks, triangles and circles.'));
     const cards=new Map();body.append(top);
     for(const week of weeks){
       const {item,range}=week,card=el('section');card.className='kappy-week-card';card.setAttribute('aria-label',item.name);cards.set(item.key,card);
