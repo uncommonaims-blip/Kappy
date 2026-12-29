@@ -1,6 +1,20 @@
-// The Monday billing email. The database says who is due one and supplies the week's records.
+// The billing emails. The database says who is due one and supplies the week's records.
 import {weeklyStatement} from '../_shared/weekly-statement.js';
 import {weekText} from './weekly-pdf.js';
+// The financial manager needs hours and amounts, not a caregiver's reasons, which can mention someone's health.
+const withoutNotes=s=>({...s,lines:s.lines.map(l=>({...l,description:!l.scheduled&&!l.start.includes('T')?l.description.split(' ')[0]:l.description==='Scheduled shift'?l.description:'Hours changed'}))});
+const wording=(job,week)=>{
+ const attached='The billing for '+job.team+', '+week+', is attached as a PDF.\n\n',
+  why='\n\nYou get this because '+job.team+' chose you as its financial manager. If that is a mistake, please reply to this email.';
+ if(job.kind==='approved')return ['Approved: Kappy billing, '+week,attached+'This week is approved.'+(job.replaces?' It replaces the unreviewed version you were sent earlier.':'')+why];
+ if(job.kind==='unreviewed')return ['Not reviewed: Kappy billing, '+week,attached+'Nobody has reviewed or approved it. Kappy sent it because the time to approve it ran out, so please check it before paying.'+why];
+ if(job.kind==='reminder'){
+  const by=new Date(job.deadline).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'long',month:'short',day:'numeric',hour:'numeric'});
+  return ['Please approve billing by '+by,'The billing for '+job.team+', '+week+', is not approved yet. It is attached as a PDF.\n\nIf nobody approves it by '+by+' Eastern, Kappy will send it to your financial manager marked as not reviewed. To approve it, open My Hours in Kappy.\n\n'+job.app];
+ }
+ return ['Kappy billing, '+week,'The billing summary for '+job.team+', '+week+', is attached as a PDF.\n\n'+
+  (job.approved_at?'This week is approved.':'This week is not approved yet, so its totals can still change.')+'\n\n'+job.app+'\n\nTo stop these emails, open My Hours in Kappy and tap Stop Monday emails.'];
+};
 export async function sendWeeklyBilling({key,rpc,deliver,makePdf,app,reply}){
  const claimed=await rpc('kappy_claim_billing_emails',{p_key:key}).catch(()=>null);
  if(claimed?.status===401||claimed?.status===403)return reply({error:'Unauthorized'},401);
@@ -10,13 +24,12 @@ export async function sendWeeklyBilling({key,rpc,deliver,makePdf,app,reply}){
   let ok=false,mailing=false;
   try{
    const names=job.names,name=id=>names[id]||(id==='unknown'?'nobody':'Former member'),start=new Date(job.start).toISOString(),end=new Date(job.end).toISOString();
-   const made=weeklyStatement({...job,start,end,name}),statement=job.snapshot||made.statement,week=weekText(start,end);
+   const finance=job.kind==='approved'||job.kind==='unreviewed',made=weeklyStatement({...job,start,end,name}),full=job.snapshot||made.statement,statement=finance?withoutNotes(full):full,week=weekText(start,end);
    const warnings=made.warnings.map(w=>w.replace(' above.','.'));
-   const pdf=await makePdf({team:job.team,statement,approved:job.approved_at,warnings,checks:job.checks.map(c=>({...c,worker:name(c.worker_id)}))});
+   const pdf=await makePdf({team:job.team,statement,approved:job.approved_at,unreviewed:job.kind==='unreviewed',warnings,checks:job.checks.map(c=>({...c,worker:name(c.worker_id)}))});
    // The amounts stay in the PDF, so they never show in a phone's email preview.
-   mailing=true;await deliver({to:job.to,subject:'Kappy billing, '+week,text:'The billing summary for '+job.team+', '+week+', is attached as a PDF.\n\n'+
-    (job.approved_at?'This week is approved.':'This week is not approved yet, so its totals can still change.')+'\n\n'+app+
-    '\n\nTo stop these emails, open My Hours in Kappy and tap Stop Monday emails.',
+   const [subject,text]=wording({...job,app},week);
+   mailing=true;await deliver({to:job.to,subject,text,
     attachments:[{filename:'Kappy-billing-week-ending-'+new Date(Date.parse(end)-43200000).toISOString().slice(0,10)+'.pdf',content:pdf,contentType:'application/pdf'}]});
    ok=true;
   }catch(e){
@@ -25,7 +38,7 @@ export async function sendWeeklyBilling({key,rpc,deliver,makePdf,app,reply}){
    console.error('Weekly billing email failed',e?.responseCode??e?.code??e?.name);
   }
   ok?sent++:failed++;
-  await rpc('kappy_finish_billing_email',{p_team:job.team_id,p_user:job.user_id,p_end:job.end,p_sent:ok}).catch(()=>null);
+  await rpc('kappy_finish_billing_email',{p_team:job.team_id,p_kind:job.kind,p_to:job.to,p_end:job.end,p_sent:ok}).catch(()=>null);
  }
  return reply({sent,failed},failed?502:200);
 }

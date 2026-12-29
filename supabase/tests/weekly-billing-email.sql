@@ -3,7 +3,7 @@
 update public.kappy_members set active=true where team_id=s.id('team');
 update vault.decrypted_secrets set decrypted_secret='https://fn.example.test' where name='kappy_email_url';
 delete from net.calls;delete from public.kappy_calendar_entries where team_id=s.id('team');
-create function s.due(at timestamptz) returns text language sql as $$ select coalesce(string_agg(email||' '||to_char(period_start at time zone 'UTC','MM-DD HH24')||' '||to_char(period_end at time zone 'UTC','MM-DD HH24'),', ' order by email),'nobody') from kappy_private.due_billing_emails(at) $$;
+create function s.due(at timestamptz) returns text language sql as $$ select coalesce(string_agg(case kind when 'summary' then '' else kind||' ' end||email||' '||to_char(period_start at time zone 'UTC','MM-DD HH24')||' '||to_char(period_end at time zone 'UTC','MM-DD HH24'),', ' order by kind,email),'nobody') from kappy_private.due_billing_emails(at) $$;
 create function s.want(who text) returns text language sql as $$ select s.act(who,format('insert into public.kappy_chat_preferences(team_id,user_id,weekly_billing_email) values(%L,%L,true) on conflict(team_id,user_id) do update set weekly_billing_email=true',s.id('team'),s.id(who))) $$;
 -- Monday, December 28, 2026
 select s.is('nobody is emailed until they ask',s.due('2026-12-28 12:00Z'),'nobody');
@@ -33,15 +33,51 @@ select s.is('expenses run Monday through Sunday',(select jsonb_path_query_array(
 select s.is('people are named',(select j->0->'names'->>s.id('ben')::text from s.job),'Ben');
 select s.is('it is not sent twice',kappy_private.claim_billing_emails('2026-12-28 12:10Z')::text,'[]');
 select s.is('a sender that died is tried again',s.due('2026-12-28 13:00Z'),'ann@%');
-select public.kappy_finish_billing_email(s.id('team'),s.id('ann'),'2026-12-28 05:00Z',false) \g /dev/null
+select public.kappy_finish_billing_email(s.id('team'),'summary','ann@example.test','2026-12-28 05:00Z',false) \g /dev/null
 select s.is('a refused email is tried again',s.due('2026-12-28 13:00Z'),'ann@%');
 update kappy_private.billing_email_log set attempts=6;
 select s.is('but not forever',s.due('2026-12-28 13:00Z'),'nobody');
 update kappy_private.billing_email_log set attempts=1;
 select kappy_private.claim_billing_emails('2026-12-28 13:00Z') \g /dev/null
-select public.kappy_finish_billing_email(s.id('team'),s.id('ann'),'2026-12-28 05:00Z',null) \g /dev/null
+select public.kappy_finish_billing_email(s.id('team'),'summary','ann@example.test','2026-12-28 05:00Z',null) \g /dev/null
 select s.is('one that may have arrived is not repeated',s.due('2026-12-28 15:00Z'),'nobody');
 select s.is('the next week is due as usual',s.due('2027-01-04 12:00Z'),'ann@example.test 12-28 05 01-04 05');
+
+-- The financial manager, who has no account. Settings are saved on the Sunday before; the wait ends Wednesday at 7 AM.
+create function s.finance(who text,address text,days int default 2) returns text language sql as $$ select s.act(who,format('insert into public.kappy_billing_settings(team_id,finance_email,wait_days) values(%L,%L,%s) on conflict(team_id) do update set team_id=excluded.team_id,finance_email=excluded.finance_email,wait_days=excluded.wait_days',s.id('team'),address,days)) $$;
+create function s.saved(at timestamptz) returns void language plpgsql as $$ begin alter table public.kappy_billing_settings disable trigger stamp_billing_settings; update public.kappy_billing_settings set changed_at=at; alter table public.kappy_billing_settings enable trigger stamp_billing_settings; end $$;
+update public.kappy_chat_preferences set weekly_billing_email=false;delete from kappy_private.billing_email_log;
+select s.is('a caregiver cannot choose where billing goes',s.finance('cara','cara@example.test'),'%row-level security%');
+select s.is('nor can another team''s administrator',s.finance('zoe','zoe@example.test'),'%row-level security%');
+select s.is('two addresses in one are refused',s.finance('ann','a@example.test, b@example.test'),'%check constraint%');
+select s.is('an administrator chooses the financial manager',s.finance('ann','Fay@Example.test'),'ok 1');
+select s.is('a caregiver cannot read the address',s.act('cara','select * from public.kappy_billing_settings'),'ok 0');
+select s.is('an administrator cannot backdate the settings',s.act('ann','update public.kappy_billing_settings set changed_at=''2020-01-01'''),'permission denied%');
+select s.saved('2026-12-27 15:00Z') \g /dev/null
+select s.is('nothing extra on Monday',s.due('2026-12-28 13:00Z'),'nobody');
+select s.is('administrators are reminded a day before',s.due('2026-12-29 12:00Z'),'reminder ann@example.test%');
+select s.is('nothing goes out a minute early',s.due('2026-12-30 11:59Z'),'reminder ann@%');
+select s.is('then the week goes to the financial manager',s.due('2026-12-30 12:00Z'),'unreviewed fay@example.test 12-21 05 12-28 05');
+select s.saved('2026-12-30 12:01Z') \g /dev/null
+select s.is('saving after the wait is over sends nothing by surprise',s.due('2026-12-30 13:00Z'),'nobody');
+select s.saved('2026-12-27 15:00Z') \g /dev/null
+select s.is('a team with nothing to bill sends nothing',s.due('2027-01-27 13:00Z'),'nobody');
+select kappy_private.claim_billing_emails('2026-12-30 12:00Z') as sent \gset
+select public.kappy_finish_billing_email(s.id('team'),'unreviewed','fay@example.test','2026-12-28 05:00Z',true) \g /dev/null
+select s.is('it goes once',s.due('2026-12-30 13:00Z'),'nobody');
+select s.is('sending never approves the week',(select count(*)::text from public.kappy_billing_statements where team_id=s.id('team')),'0');
+insert into public.kappy_billing_statements(team_id,period_end,snapshot,approved_by,approved_at) values(s.id('team'),'2026-12-28 05:00Z','{}',s.id('ann'),'2026-12-31 15:00Z');
+select s.is('a late approval sends the approved version',s.due('2026-12-31 16:00Z'),'approved fay@example.test 12-21 05 12-28 05');
+select s.is('which says it replaces the first',kappy_private.claim_billing_emails('2026-12-31 16:00Z')->0->>'replaces','true');
+delete from kappy_private.billing_email_log;
+select s.is('an approved week is never sent as unreviewed',s.due('2026-12-31 16:00Z'),'approved fay@example.test%');
+select s.saved('2026-12-31 15:30Z') \g /dev/null
+select s.is('a new financial manager is not sent weeks approved earlier',s.due('2026-12-31 16:00Z'),'nobody');
+delete from public.kappy_billing_statements where team_id=s.id('team');
+select s.is('clearing the address',s.act('ann','update public.kappy_billing_settings set finance_email=null'),'ok 1');
+select s.saved('2026-12-27 15:00Z') \g /dev/null
+select s.is('stops all of it',s.due('2026-12-29 12:00Z')||s.due('2026-12-30 12:00Z'),'nobodynobody');
+update public.kappy_chat_preferences set weekly_billing_email=true;
 
 create function s.weekly_refused(k text) returns text language plpgsql as $$ begin perform public.kappy_claim_billing_emails(k); return 'let in'; exception when others then return sqlerrm; end $$;
 select s.is('a wrong key is refused',s.weekly_refused('wrong'),'Unauthorized');

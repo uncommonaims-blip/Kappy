@@ -9,7 +9,7 @@ export function byPerson(statement){
  for(const e of statement.expenses)of(e.worker).expenses+=e.amount;
  return [...people.values()];
 }
-export async function weeklyPdf(lib,{team,statement,approved,warnings,checks}){
+export async function weeklyPdf(lib,{team,statement,approved,unreviewed,warnings,checks}){
  const pdf=await lib.PDFDocument.create(),font=await pdf.embedFont(lib.StandardFonts.Helvetica),bold=await pdf.embedFont(lib.StandardFonts.HelveticaBold);
  const ink=lib.rgb(.13,.15,.2),grey=lib.rgb(.38,.41,.47),rule=lib.rgb(.82,.84,.87),fill=lib.rgb(.95,.96,.97);
  pdf.setTitle('Kappy weekly billing, '+weekText(statement.start,statement.end));
@@ -44,11 +44,11 @@ export async function weeklyPdf(lib,{team,statement,approved,warnings,checks}){
 
  y-=16;put('Kappy weekly billing',M,y,{f:bold,size:20});y-=8;
  paragraph(team,{f:bold,size:12});paragraph(weekText(statement.start,statement.end));
- paragraph(approved?'Approved '+easternDay(approved):'Not approved yet. These totals can still change.',{f:bold});
+ paragraph(approved?'Approved '+easternDay(approved):unreviewed?'Not reviewed. Sent automatically because nobody approved it in time.':'Not approved yet. These totals can still change.',{f:bold});
  y-=12;page.drawRectangle({x:M,y:y-52,width:RIGHT-M,height:52,color:fill});
  [['Pay',pay],['Expenses',spent],['Total',pay+spent]].forEach(([t,n],i)=>{const x=M+16+i*172;put(t,x,y-19,{size:9.5,color:grey});put(money(n),x,y-39,{f:bold,size:16})});y-=52;
  if(!lines.length&&!expenses.length){y-=12;paragraph('No shifts, extra work or expenses were recorded for this week.')}
- if(!approved&&warnings.length){heading('To settle before approving');for(const w of warnings)paragraph('- '+w)}
+ if(!approved&&warnings.length){heading(unreviewed?'Still unsettled':'To settle before approving');for(const w of warnings)paragraph('- '+w)}
 
  const people=byPerson(statement),h=n=>n.toFixed(2);
  if(people.length){heading('Each person');table([['Name',M,180],['Hours',300,60,true],['Pay',390,80,true],['Expenses',476,80,true],['Total',RIGHT,80,true]],

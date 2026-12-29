@@ -1,4 +1,8 @@
--- A Monday morning email with last week's billing as a PDF, for administrators who ask for it in My Hours.
+-- Billing emails, each with the week as a PDF:
+--   summary     Monday morning, for administrators who ask for it in My Hours.
+--   approved    for the team's financial manager, once a week is approved.
+--   unreviewed  for the financial manager, when nobody approved the week in time. It never marks the week as approved.
+--   reminder    for every administrator, the day before that happens.
 -- Needs 20261228210000_email_alerts.sql, and uses its kappy_email_url and kappy_email_key secrets: without them nothing is sent.
 begin;
 do $$ begin
@@ -6,29 +10,70 @@ do $$ begin
 end $$;
 alter table public.kappy_chat_preferences add column weekly_billing_email boolean not null default false;
 
+-- Where a team's billing goes. The address can be someone who has no Kappy account.
+create table public.kappy_billing_settings(
+ team_id uuid primary key references public.kappy_teams(id) on delete cascade,
+ finance_email text check(finance_email ~ '^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$' and length(finance_email)<=254),
+ wait_days integer not null default 2 check(wait_days between 1 and 5), -- days after Monday, 7 AM Eastern
+ changed_at timestamptz not null default now()
+);
+alter table public.kappy_billing_settings enable row level security;
+revoke all on public.kappy_billing_settings from anon,authenticated;
+grant select,insert(team_id,finance_email,wait_days),update(team_id,finance_email,wait_days) on public.kappy_billing_settings to authenticated;
+create policy billing_settings_admin on public.kappy_billing_settings for all to authenticated using(kappy_private.is_admin(team_id)) with check(kappy_private.is_admin(team_id));
+create function kappy_private.stamp_billing_settings() returns trigger language plpgsql set search_path='' as $$ begin new.changed_at:=now(); return new; end $$;
+revoke all on function kappy_private.stamp_billing_settings() from public,anon,authenticated;
+create trigger stamp_billing_settings before insert or update on public.kappy_billing_settings for each row execute function kappy_private.stamp_billing_settings();
+
 create table kappy_private.billing_email_log(
  team_id uuid not null references public.kappy_teams(id) on delete cascade,
- user_id uuid not null references auth.users(id) on delete cascade,
+ kind text not null check(kind in ('summary','reminder','unreviewed','approved')),
+ recipient text not null,
  period_end timestamptz not null,
  state text not null default 'sending' check(state in ('sending','sent','failed','unsure')),
  attempts integer not null default 1,
  updated_at timestamptz not null default now(),
- primary key(team_id,user_id,period_end)
+ primary key(team_id,kind,recipient,period_end)
 );
 alter table kappy_private.billing_email_log enable row level security;
 revoke all on kappy_private.billing_email_log from public,anon,authenticated;
 
--- Who still needs the last finished week, from 7 AM Eastern on Monday. A week missed on Monday is caught up later.
-create function kappy_private.due_billing_emails(p_now timestamptz) returns table(team_id uuid,user_id uuid,email text,period_start timestamptz,period_end timestamptz)
+-- Weeks end at midnight Sunday, Eastern. A missed Monday is caught up later in the week.
+create function kappy_private.due_billing_emails(p_now timestamptz) returns table(team_id uuid,kind text,email text,period_start timestamptz,period_end timestamptz,deadline timestamptz)
 language sql stable security definer set search_path='' as $$
- with w as (select date_trunc('week',p_now at time zone 'America/New_York') as monday)
- select m.team_id,m.user_id,trim(u.email),(w.monday-interval '7 days') at time zone 'America/New_York',w.monday at time zone 'America/New_York'
- from w cross join public.kappy_members m join public.kappy_teams t on t.id=m.team_id join auth.users u on u.id=m.user_id
-  join public.kappy_chat_preferences p on p.team_id=m.team_id and p.user_id=m.user_id
-  left join kappy_private.billing_email_log l on l.team_id=m.team_id and l.user_id=m.user_id and l.period_end=w.monday at time zone 'America/New_York'
- where p_now at time zone 'America/New_York'>=w.monday+interval '7 hours' and p.weekly_billing_email
-  and m.active and m.role='admin' and t.deleted_at is null and nullif(trim(u.email),'') is not null
-  and (l.state is null or (l.attempts<6 and (l.state='failed' or (l.state='sending' and l.updated_at<p_now-interval '30 minutes'))))
+ with w as (
+  select p_now at time zone 'America/New_York' as clock,date_trunc('week',p_now at time zone 'America/New_York') as monday
+ ), admins as (
+  select m.team_id,m.user_id,lower(trim(u.email)) as email from public.kappy_members m join auth.users u on u.id=m.user_id
+  where m.active and m.role='admin' and nullif(trim(u.email),'') is not null
+ ), finance as (
+  -- A wait that was already over when the settings were saved does not count, so saving never sends a week by surprise.
+  select f.team_id,lower(trim(f.finance_email)) as email,f.changed_at,w.clock,w.monday,w.monday+f.wait_days*interval '1 day'+interval '7 hours' as deadline
+  from public.kappy_billing_settings f cross join w where f.finance_email is not null
+ ), waiting as (
+  select f.* from finance f where f.changed_at<f.deadline at time zone 'America/New_York'
+   and not exists(select 1 from public.kappy_billing_statements s where s.team_id=f.team_id and s.period_end=f.monday at time zone 'America/New_York')
+   and (exists(select 1 from public.kappy_calendar_entries c where c.team_id=f.team_id and c.kind='shift' and c.status='approved'
+      and c.starts_at<f.monday at time zone 'America/New_York' and c.ends_at>(f.monday-interval '7 days') at time zone 'America/New_York')
+    or exists(select 1 from public.kappy_expenses e where e.team_id=f.team_id and e.spent_on>=(f.monday-interval '7 days')::date and e.spent_on<f.monday::date)
+    or exists(select 1 from public.kappy_work_entries x where x.team_id=f.team_id and x.category<>'coverage' and x.status<>'declined' and x.work_date>=(f.monday-interval '7 days')::date and x.work_date<f.monday::date))
+ ), due as (
+  select a.team_id,'summary' as kind,a.email,w.monday,null::timestamp as deadline from w cross join admins a
+   join public.kappy_chat_preferences p on p.team_id=a.team_id and p.user_id=a.user_id
+   where p.weekly_billing_email and w.clock>=w.monday+interval '7 hours'
+  union all
+  select f.team_id,'reminder',a.email,f.monday,f.deadline from waiting f join admins a on a.team_id=f.team_id
+   where f.clock>=f.deadline-interval '1 day' and f.clock<f.deadline
+  union all
+  select f.team_id,'unreviewed',f.email,f.monday,f.deadline from waiting f where f.clock>=f.deadline
+  union all
+  select f.team_id,'approved',f.email,s.period_end at time zone 'America/New_York',null from finance f
+   join public.kappy_billing_statements s on s.team_id=f.team_id and s.approved_at>=f.changed_at and s.approved_at>p_now-interval '7 days'
+ )
+ select d.team_id,d.kind,d.email,(d.monday-interval '7 days') at time zone 'America/New_York',d.monday at time zone 'America/New_York',d.deadline at time zone 'America/New_York'
+ from due d join public.kappy_teams t on t.id=d.team_id and t.deleted_at is null
+  left join kappy_private.billing_email_log l on l.team_id=d.team_id and l.kind=d.kind and l.recipient=d.email and l.period_end=d.monday at time zone 'America/New_York'
+ where l.state is null or (l.attempts<6 and (l.state='failed' or (l.state='sending' and l.updated_at<p_now-interval '30 minutes')))
 $$;
 
 create function kappy_private.claim_billing_emails(p_now timestamptz) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -37,11 +82,13 @@ begin
  -- One sender at a time, so nobody gets the same week twice.
  perform pg_advisory_xact_lock(hashtextextended('kappy_billing_email',0));
  for d in select * from kappy_private.due_billing_emails(p_now) loop
-  insert into kappy_private.billing_email_log(team_id,user_id,period_end,updated_at) values(d.team_id,d.user_id,d.period_end,p_now)
-   on conflict(team_id,user_id,period_end) do update set state='sending',attempts=billing_email_log.attempts+1,updated_at=p_now;
+  insert into kappy_private.billing_email_log(team_id,kind,recipient,period_end,updated_at) values(d.team_id,d.kind,d.email,d.period_end,p_now)
+   on conflict(team_id,kind,recipient,period_end) do update set state='sending',attempts=billing_email_log.attempts+1,updated_at=p_now;
   v_from:=(d.period_start at time zone 'America/New_York')::date;v_to:=(d.period_end at time zone 'America/New_York')::date;
   v_jobs:=v_jobs||jsonb_build_object(
-   'team_id',d.team_id,'user_id',d.user_id,'to',d.email,'start',d.period_start,'end',d.period_end,
+   'team_id',d.team_id,'kind',d.kind,'to',d.email,'deadline',d.deadline,
+   'replaces',d.kind='approved' and exists(select 1 from kappy_private.billing_email_log l where l.team_id=d.team_id and l.kind='unreviewed' and l.recipient=d.email and l.period_end=d.period_end and l.state in ('sent','unsure')),
+   'start',d.period_start,'end',d.period_end,
    'team',(select name from public.kappy_teams where id=d.team_id),
    'names',(select jsonb_object_agg(m.user_id,left(coalesce(nullif(trim(u.raw_user_meta_data->>'kappy_display_name'),''),nullif(trim(u.raw_user_meta_data->>'full_name'),''),'Caregiver '||left(m.user_id::text,8)),100))
      from public.kappy_members m join auth.users u on u.id=m.user_id where m.team_id=d.team_id),
@@ -70,9 +117,9 @@ begin
  return kappy_private.claim_billing_emails(now());
 end $$;
 -- p_sent is null when Gmail stopped answering partway, so the email may have gone out. Only a clear failure is tried again.
-create function public.kappy_finish_billing_email(p_team uuid,p_user uuid,p_end timestamptz,p_sent boolean) returns void language sql security definer set search_path='' as $$
+create function public.kappy_finish_billing_email(p_team uuid,p_kind text,p_to text,p_end timestamptz,p_sent boolean) returns void language sql security definer set search_path='' as $$
  update kappy_private.billing_email_log set state=case when p_sent then 'sent' when p_sent is null then 'unsure' else 'failed' end,updated_at=now()
-  where team_id=p_team and user_id=p_user and period_end=p_end and state='sending' $$;
+  where team_id=p_team and kind=p_kind and recipient=p_to and period_end=p_end and state='sending' $$;
 
 -- Runs every hour, but calls the sender only when an email is due.
 create function kappy_private.ask_for_billing_emails(p_now timestamptz default now()) returns void language plpgsql security definer set search_path='' as $$
@@ -85,8 +132,8 @@ begin
  end if;
 end $$;
 revoke all on function kappy_private.due_billing_emails(timestamptz),kappy_private.claim_billing_emails(timestamptz),kappy_private.ask_for_billing_emails(timestamptz),
- public.kappy_claim_billing_emails(text),public.kappy_finish_billing_email(uuid,uuid,timestamptz,boolean) from public,anon,authenticated;
-grant execute on function public.kappy_claim_billing_emails(text),public.kappy_finish_billing_email(uuid,uuid,timestamptz,boolean) to service_role;
+ public.kappy_claim_billing_emails(text),public.kappy_finish_billing_email(uuid,text,text,timestamptz,boolean) from public,anon,authenticated;
+grant execute on function public.kappy_claim_billing_emails(text),public.kappy_finish_billing_email(uuid,text,text,timestamptz,boolean) to service_role;
 do $$ begin
  if exists(select 1 from pg_extension where extname='pg_cron') then
   perform cron.schedule('kappy-weekly-billing','0 * * * *','select kappy_private.ask_for_billing_emails()');

@@ -12,7 +12,7 @@ const words=bytes=>{const s=Buffer.from(bytes).toString('latin1');let out='';
  for(const m of s.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)){let t;try{t=inflateSync(Buffer.from(m[1],'latin1')).toString('latin1')}catch{continue}for(const h of t.matchAll(/<([0-9A-F]*)> Tj/g))out+=Buffer.from(h[1],'hex').toString('latin1')+'\n'}return out};
 const shift=(id,assigned_to,starts_at,ends_at)=>({id,assigned_to,starts_at,ends_at});
 // As the database returns it. Everyone here is made up.
-const job=()=>({team_id:'t',user_id:'ann',to:'ann@example.test',team:'Maple House',start:'2026-12-21T05:00:00+00:00',end:'2026-12-28T05:00:00+00:00',snapshot:null,approved_at:null,
+const job=()=>({team_id:'t',kind:'summary',to:'ann@example.test',team:'Maple House',start:'2026-12-21T05:00:00+00:00',end:'2026-12-28T05:00:00+00:00',snapshot:null,approved_at:null,
  names:{ann:'Ann',ben:'Ben Ortiz',cara:'Cara Lind'},rates:[{user_id:'ben',rate:25},{user_id:'cara',rate:26.5}],
  shifts:[shift('a','ben','2026-12-21T13:00:00+00:00','2026-12-22T01:00:00+00:00'),shift('b','cara','2026-12-22T02:00:00+00:00','2026-12-22T14:00:00+00:00'),shift('c','ben','2026-12-28T01:00:00+00:00','2026-12-28T13:00:00+00:00')],
  reported:[{shift_id:'a',status:'approved',actual_start:'2026-12-21T13:00:00+00:00',actual_end:'2026-12-22T02:00:00+00:00',reason:'Stayed late for the doctor'}],
@@ -62,7 +62,7 @@ test('a busy week runs onto more pages without losing a line',async()=>{
  assert.ok((await lib.PDFDocument.load(bytes)).getPageCount()>2);assert.match(t,/Page 1 of \d/);
 });
 test('one failed email does not stop the next, and only clear failures are tried again',async()=>{
- const jobs=[job(),{...job(),user_id:'bo'},{...job(),user_id:'cy'}];
+ const jobs=[job(),{...job(),to:'bo@example.test'},{...job(),to:'cy@example.test'}];
  const r=await run({jobs,gmail:[{responseCode:550},{code:'ETIMEDOUT',command:'DATA'}]});
  assert.deepEqual(r.finished,[false,null,true]);assert.equal(r.response.status,502);
  const broken=await run({makePdf:async()=>{throw Error('no')}});assert.deepEqual(broken.finished,[false]);assert.equal(broken.emails.length,0);
@@ -74,4 +74,21 @@ test('sends nothing when the key is wrong or nobody is due',async()=>{
 test('each person\'s figures add up to the statement',()=>{
  const j=job(),{statement}=weeklyStatement({...j,name:id=>j.names[id]}),people=byPerson(statement);
  assert.equal(people.reduce((n,p)=>n+p.pay,0),statement.lines.reduce((n,l)=>n+l.amount,0));
+});
+test('an unreviewed week tells the financial manager so and leaves out private reasons',async()=>{
+ const {emails:[m],calls}=await run({jobs:[{...job(),kind:'unreviewed',to:'fay@example.test'}]}),t=words(m.attachments[0].content);
+ if(process.env.SAMPLE)writeFileSync(process.env.SAMPLE.replace('sample','sample-not-reviewed'),m.attachments[0].content);
+ assert.match(m.subject,/^Not reviewed: /);assert.match(m.text,/Nobody has reviewed/);assert.match(t,/Not reviewed\. Sent automatically/);assert.match(t,/Still unsettled/);
+ assert.doesNotMatch(t+m.text,/doctor|Pharmacy|is approved/);assert.match(t,/Hours changed\. Scheduled for 12\.00 hours/);assert.match(t,/Errand\n/);assert.match(t,/\$836\.25/);
+ assert.deepEqual(calls.at(-1),['kappy_finish_billing_email',{p_team:'t',p_kind:'unreviewed',p_to:'fay@example.test',p_end:job().end,p_sent:true}]);
+});
+test('a late approval says it replaces the unreviewed version',async()=>{
+ const j={...job(),kind:'approved',approved_at:'2026-12-31T15:00:00+00:00',snapshot:weeklyStatement({...job(),name:id=>job().names[id]}).statement};
+ const {emails}=await run({jobs:[{...j,replaces:true},{...j,replaces:false}]});
+ assert.match(emails[0].subject,/^Approved: /);assert.match(emails[0].text,/It replaces the unreviewed/);assert.doesNotMatch(emails[1].text,/replaces/);
+ assert.doesNotMatch(words(emails[0].attachments[0].content),/doctor|Pharmacy|Not reviewed/);
+});
+test('the reminder names the deadline in Eastern time',async()=>{
+ const {emails:[m]}=await run({jobs:[{...job(),kind:'reminder',deadline:'2026-12-30T12:00:00+00:00'}]});
+ assert.match(m.subject,/^Please approve billing by Wednesday, Dec 30(,| at) 7\sAM$/);assert.match(m.text,/marked as not reviewed/);
 });
