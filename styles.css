@@ -407,3 +407,66 @@
 #live-workspace .kappy-shift-row p{margin:4px 0}
 #live-workspace .kappy-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #live-workspace .kappy-hours [role=status]:not(:empty){position:sticky;top:8px;z-index:5;padding:10px 12px;border-radius:10px;background:#dcebdc;color:#174737;font-weight:650}
+
+/* Tap & Track: details card */
+#live-workspace .kappy-activity-button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#live-workspace .kappy-activity-status:not(:empty){position:sticky;bottom:80px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 0;padding:8px 8px 8px 14px;min-height:60px;border-radius:16px;background:#dcebdc;color:#174737;font-weight:650;box-shadow:0 4px 14px #17473726}
+#live-workspace .kappy-activity-status button,#live-workspace .kappy-see-week{min-height:48px;padding:10px 16px;border:0;border-radius:13px;background:#174737;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-activity-status button{flex:none;min-height:44px}
+#live-workspace .kappy-see-week{width:100%;min-height:56px;margin-top:18px;box-shadow:0 4px 0 #0c2a20}
+#live-workspace .kappy-see-week:active{transform:translateY(4px);box-shadow:none}
+#live-workspace .kappy-details{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:20px;border:0;border-radius:26px;background:#fffdf8;color:#1f342b}
+#live-workspace .kappy-details::backdrop{background:#12261d99}
+#live-workspace .kappy-details form{display:grid;gap:14px;margin:0}
+#live-workspace .kappy-details h3{margin:0;font-size:24px;color:#174737;outline:0}
+#live-workspace .kappy-details p{margin:0}
+#live-workspace .kappy-details p:empty{display:none}
+#live-workspace .kappy-ask-line{font-size:17px;font-weight:650}
+#live-workspace .kappy-details label{display:grid;gap:6px;font-size:15px;font-weight:650}
+#live-workspace .kappy-details :is(input,textarea){box-sizing:border-box;min-height:50px;font-size:16px;font-weight:400}
+#live-workspace .kappy-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#live-workspace .kappy-details .kappy-chips button{min-height:56px;padding:8px;border:2px solid #a9c4ae;border-radius:16px;background:#fff;color:#1f342b;font-size:16px;font-weight:700;overflow-wrap:anywhere}
+#live-workspace .kappy-details .kappy-chips button[aria-pressed=true]{background:#174737;border-color:#174737;color:#fff}
+#live-workspace .kappy-details-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+#live-workspace .kappy-details-actions button{min-height:54px;font-size:17px;background:#174737}
+#live-workspace form button.kappy-cancel{background:#fff;color:#174737;border:1.5px solid #7d9c86}
+
+/* Weekly care charts */
+#live-workspace .kappy-week{display:flex;flex-direction:column;gap:14px;background:transparent;border:0;padding:0}
+#live-workspace .kappy-week[hidden]{display:none}
+#live-workspace .kappy-week p{margin:0}
+#live-workspace .kappy-week-back{align-self:flex-start;min-height:44px;padding:0 4px;border:0;background:transparent;color:#174737;font-size:16px;font-weight:700}
+#live-workspace .kappy-week-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#live-workspace .kappy-week-nav>button{width:48px;height:48px;flex:none;padding:0;border:1.5px solid #7d9c86;border-radius:16px;background:#fff;color:#174737;font-size:28px;line-height:1}
+#live-workspace .kappy-week-nav>button:disabled{opacity:.35}
+#live-workspace .kappy-week-nav .kappy-title-row{justify-content:center;margin:0 -8px 0 36px}
+#live-workspace .kappy-week-dates{text-align:center;color:#4d6056}
+#live-workspace .kappy-week>div:last-child{display:flex;flex-direction:column;gap:16px}
+#live-workspace .kappy-week-top,#live-workspace .kappy-week-card{background:#fff;border:0;border-radius:28px;padding:16px;margin:0}
+#live-workspace .kappy-week-top button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:6px 0;border:0;background:transparent;color:#1f342b;text-align:left}
+#live-workspace .kappy-week-top span{display:grid}
+#live-workspace .kappy-week-top small{font-size:14px;color:#4d6056}
+#live-workspace .kappy-week-top strong{font-size:18px;line-height:1.25}
+#live-workspace .kappy-week svg{flex:none}
+#live-workspace .kappy-week-card{scroll-margin-top:12px}
+#live-workspace .kappy-week-head{display:flex;align-items:center;gap:12px}
+#live-workspace .kappy-week-head>div{flex:1;min-width:0}
+#live-workspace .kappy-week-head h4{margin:0;font-size:21px;line-height:1.2;color:#1f342b}
+#live-workspace .kappy-week-head p{font-size:16px;line-height:1.3;color:#4d6056}
+#live-workspace .kappy-week-icon{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:16px;font-size:26px}
+#live-workspace .kappy-week-plot{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;margin-top:24px}
+#live-workspace .kappy-week-band{position:absolute;left:0;right:0;border-radius:10px;background:#d9ecd6}
+#live-workspace .kappy-week-plot button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;min-height:68px;padding:0;border:0;background:transparent;color:#1f342b}
+#live-workspace .kappy-week-plot svg{margin-bottom:4px}
+#live-workspace .kappy-week-bar{box-sizing:border-box;width:36px;max-width:88%;padding-top:5px;border-radius:12px 12px 5px 5px;color:#fff;font-size:14px;line-height:1.1;font-weight:700;text-align:center}
+#live-workspace :is(.kappy-week-dot,.kappy-week-none,.kappy-week-ahead){display:grid;place-items:center;box-sizing:border-box;width:36px;height:36px;border-radius:50%;font-size:17px;font-weight:800;color:#fff}
+#live-workspace .kappy-week-none{border:2px dashed #7b8a80;background:#fff;color:#4d6056}
+#live-workspace .kappy-week-letter{width:36px;height:26px;margin-top:6px;border-radius:10px;font-size:15px;line-height:26px;text-align:center}
+#live-workspace .kappy-week-plot button[aria-pressed=true] .kappy-week-letter{background:#d3e3d2;font-weight:800}
+#live-workspace .kappy-week-foot{margin-top:10px!important;font-size:16px;line-height:1.4}
+#live-workspace .kappy-range summary{min-height:44px;display:flex;align-items:center;color:#174737;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#live-workspace .kappy-range form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+#live-workspace .kappy-range label{display:grid;gap:6px;font-size:15px;font-weight:650}
+#live-workspace .kappy-range input{box-sizing:border-box;min-height:50px;font-size:16px}
+#live-workspace .kappy-range form button{min-height:50px}
+#live-workspace .kappy-range form p{grid-column:1/-1}
