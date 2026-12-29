@@ -1,4 +1,4 @@
-import {el,money,dayText,timeText,opener} from './hours-view.js?v=0.9.28-beta';
+import {el,money,dayText,timeText,opener} from './hours-view.js?v=0.9.30-beta';
 const personName=m=>!m?'Former member':(m.display_name||'Former member')+(m.active===false?' (left the team)':'');
 export async function mountPayments(client,section,user,teamId,weekStart,members,manager,refresh){
  const box=el('section');box.className='card';box.append(el('h2','Checks this week'));section.append(box);

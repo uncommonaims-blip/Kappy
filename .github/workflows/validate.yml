@@ -19,7 +19,9 @@ jobs:
           node --check calendar-days.js
           node --check schedule-requests.js
       - name: Run prototype tests
-        run: node --test tests/*.test.mjs
+        run: |
+          npm install --no-save pdf-lib@1.17.1
+          node --test tests/*.test.mjs
       - name: Check database access rules in a throwaway Postgres
         run: |
           sudo systemctl start postgresql

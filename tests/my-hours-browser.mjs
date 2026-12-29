@@ -6,6 +6,7 @@ import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const types={'/styles.css':'text/css'};
 for(const f of ['hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals'])types['/'+f+'.js']='text/javascript';
+types['/supabase/functions/_shared/weekly-statement.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><main class="app" id="kappy-app"><section id="live-workspace"><section class="card"><div class="care-pane"><div id="hours"></div></div></section></section></main>')}
@@ -29,7 +30,7 @@ try{
    q.maybeSingle=()=>{one=true;return q};q.insert=q.upsert=row=>{calls.push([table,row]);db[table].push(row);return q};
    q.then=(ok,bad)=>Promise.resolve({data:one?rows[0]??null:rows}).then(ok,bad);return q};
   const {mountWorkRecords}=await import('/work-records.js');
-  window.mountAgain=who=>mountWorkRecords({from,rpc:async()=>({data:people})},document.getElementById('hours'),{id:who},'t');
+  window.mountAgain=who=>mountWorkRecords({from,rpc:async()=>({data:people})},document.getElementById('hours'),{id:who,email:who+'@example.test'},'t');
   await mountAgain(user);
  },{user,data});
  const text=()=>page.locator('#hours').innerText(),opener=t=>page.locator('summary',{hasText:t});
@@ -78,6 +79,12 @@ try{
  assert.equal(saved.period_end,'2026-12-28T05:00:00.000Z');assert.deepEqual(saved.snapshot.lines.map(l=>[l.worker,l.scheduled,l.actual,l.amount]),[['Ben',12,13,325],['Cara',12,12,300],['Cara',0,2,50]]);
  await checkLayout();
 
+ // The Monday email is off until an administrator asks for it, and remembers the choice.
+ await page.getByRole('button',{name:'Email me every Monday'}).tap();await page.getByText('goes to ann@example.test every Monday').waitFor();
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_chat_preferences',{team_id:'t',user_id:'ann',weekly_billing_email:true}]);
+ await page.evaluate(()=>mountAgain('ann'));await checkLayout();await shot('monday-email');
+ await page.getByRole('button',{name:'Stop Monday emails'}).tap();await page.getByText('Get last week').waitFor();assert.equal(await page.evaluate(()=>calls.at(-1)[1].weekly_billing_email),false);
+
  // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.
  const night={...busy,kappy_billing_statements:[],kappy_shift_amendments:[],kappy_work_entries:[],kappy_calendar_entries:[shift('n','ben','2026-12-28T01:00:00.000Z','2026-12-28T13:00:00.000Z')],kappy_expenses:[{id:'g',worker_id:'ben',spent_on:'2026-12-27',category:'groceries',description:'Eggs',amount:5}]};
  await mount('ann',night);assert.match(await text(),/Only the hours in this week are counted\s+4\.00\s+\$100\.00[\s\S]*Total\s+\$105\.00/);await checkLayout();
@@ -96,7 +103,7 @@ try{
  // The database only returns a caregiver's own rows.
  const only=Object.fromEntries(Object.entries(busy).map(([k,v])=>[k,k==='kappy_calendar_entries'?v:v.filter(r=>(r.worker_id||r.user_id)==='ben')]));
  await mount('ben',only);await checkLayout();await shot('caregiver');
- const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|Cara/,'a caregiver sees only their own records');
+ const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|every Monday|Cara/,'a caregiver sees only their own records');
  await page.getByRole('button',{name:'Confirm check received'}).waitFor();
  // Reporting different hours uses date and time pickers in the phone's own time.
  await mount('ben',{kappy_calendar_entries:[shift('a','ben','2026-12-21T13:00:00.000Z','2026-12-22T01:00:00.000Z')]});await opener('Report different hours').tap();await checkLayout();await shot('hours');
