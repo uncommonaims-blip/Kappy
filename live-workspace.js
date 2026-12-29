@@ -1,12 +1,12 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.34-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.34-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.34-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.34-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.34-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.34-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.34-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.35-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.35-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.35-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.35-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.35-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.35-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.35-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -207,9 +207,9 @@ export function mountLiveWorkspace(client, host, user) {
       ch.value=channel;
       const picker=el('details');picker.className='kappy-chat-picker';const pickerTitle=el('summary','Conversations');picker.append(pickerTitle);const roomList=el('div');roomList.className='kappy-room-list';picker.append(roomList);ch.hidden=true;messages.append(picker,ch);for(const o of ch.options){const b=el('button',o.textContent);b.type='button';b.dataset.room=o.value;b.onclick=()=>{directName='';chatOpen=true;ch.value=o.value;ch.onchange()};roomList.append(b)}const settings=el('details');settings.className='kappy-chat-settings';const settingsTitle=el('summary','⋯');settingsTitle.setAttribute('aria-label','Conversation settings');settings.append(settingsTitle);chatHeader.append(settings);
       const prefs=el('details');prefs.append(el('summary','My message notifications'));
-      const saved=await call(client.from('kappy_chat_preferences').select('shared_enabled,private_enabled').eq('team_id',teamId).eq('user_id',user.id).maybeSingle());
-      const switches={};for(const [key,title] of [['shared_enabled','Shared team channels'],['private_enabled','Private conversations']]){const label=el('label');const input=el('input');input.type='checkbox';input.checked=saved?.[key]??true;switches[key]=input;label.append(input,document.createTextNode(title));prefs.append(label)}
-      const ps=el('p');ps.setAttribute('role','status');const pb=el('button','Save preferences');pb.type='button';pb.onclick=async()=>{pb.disabled=true;try{await call(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,shared_enabled:switches.shared_enabled.checked,private_enabled:switches.private_enabled.checked}));ps.textContent='Preferences saved'}catch(e){ps.textContent=e.message}finally{pb.disabled=false}};prefs.append(pb,ps);settings.append(prefs);
+      const saved=await call(client.from('kappy_chat_preferences').select('shared_enabled,private_enabled,email_enabled,weekly_update_email').eq('team_id',teamId).eq('user_id',user.id).maybeSingle());
+      const switches={};for(const [key,title] of [['shared_enabled','Shared team channels'],['private_enabled','Private conversations'],['email_enabled','Email me about shifts'],['weekly_update_email','Email me the care team\'s week']]){const label=el('label');const input=el('input');input.type='checkbox';input.checked=saved?.[key]??true;switches[key]=input;label.append(input,document.createTextNode(title));prefs.append(label)}
+      const ps=el('p');ps.setAttribute('role','status');const pb=el('button','Save preferences');pb.type='button';pb.onclick=async()=>{pb.disabled=true;try{await call(client.from('kappy_chat_preferences').upsert({team_id:teamId,user_id:user.id,shared_enabled:switches.shared_enabled.checked,private_enabled:switches.private_enabled.checked,email_enabled:switches.email_enabled.checked,weekly_update_email:switches.weekly_update_email.checked}));ps.textContent='Preferences saved'}catch(e){ps.textContent=e.message}finally{pb.disabled=false}};prefs.append(pb,ps);settings.append(prefs);
       const create=el('details');create.append(el('summary','New private conversation'));
       const cf=el('form'), ct=el('input');ct.placeholder='Conversation name';ct.required=true;ct.maxLength=100;cf.append(ct);
       for(const member of participants.filter(m=>m.user_id!==user.id)){const label=el('label');const check=el('input');check.type='checkbox';check.value=member.user_id;label.append(check,document.createTextNode(member.display_name+' · '+member.role));cf.append(label)}
