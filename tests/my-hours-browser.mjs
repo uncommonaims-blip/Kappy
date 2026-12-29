@@ -44,7 +44,7 @@ try{
  };
 
  await mount('ann',{});await checkLayout();await shot('empty');
- assert.match(await text(),/Sun, Dec 20, 12:00\sPM to Sun, Dec 27, 12:00\sPM/);
+ assert.match(await text(),/Mon, Dec 21 to Sun, Dec 27/);
  assert.doesNotMatch(await text(),/missing|Awaiting/,'no reminder for a timesheet nobody can send');
  for(const name of ['Set hourly rates','Add a shift','Add extra work','Add an expense','Record a check'])await opener(name).tap();
  await checkLayout();await shot('open');
@@ -74,8 +74,15 @@ try{
  assert.match(page1,/Ben, 2 hours\s+\$50\.00/);
  await page.getByRole('button',{name:'Approve weekly statement'}).tap();await page.getByRole('button',{name:'Print or save as PDF'}).waitFor();
  const saved=await page.evaluate(()=>calls.find(c=>c[0]==='kappy_billing_statements')[1]);
- assert.equal(saved.period_end,'2026-12-27T17:00:00.000Z');assert.deepEqual(saved.snapshot.lines.map(l=>[l.worker,l.scheduled,l.actual,l.amount]),[['Ben',12,13,325],['Cara',12,12,300],['Cara',0,2,50]]);
+ assert.equal(saved.period_end,'2026-12-28T05:00:00.000Z');assert.deepEqual(saved.snapshot.lines.map(l=>[l.worker,l.scheduled,l.actual,l.amount]),[['Ben',12,13,325],['Cara',12,12,300],['Cara',0,2,50]]);
  await checkLayout();
+
+ // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.
+ const night={...busy,kappy_billing_statements:[],kappy_shift_amendments:[],kappy_work_entries:[],kappy_calendar_entries:[shift('n','ben','2026-12-28T01:00:00.000Z','2026-12-28T13:00:00.000Z')],kappy_expenses:[{id:'g',worker_id:'ben',spent_on:'2026-12-27',category:'groceries',description:'Eggs',amount:5}]};
+ await mount('ann',night);assert.match(await text(),/Only the hours in this week are counted\s+4\.00\s+\$100\.00[\s\S]*Total\s+\$105\.00/);await checkLayout();
+ await page.getByLabel('Week ending Sunday').fill('2027-01-03');await page.getByText('Mon, Dec 28 to Sun, Jan 3').first().waitFor();
+ await page.waitForFunction(()=>/8\.00\s+\$200\.00/.test(document.querySelector('#hours').innerText));
+ assert.ok(await page.getByRole('button',{name:'Approve weekly statement'}).isDisabled(),'a week cannot be approved before it ends');
 
  // The database only returns a caregiver's own rows.
  const only=Object.fromEntries(Object.entries(busy).map(([k,v])=>[k,k==='kappy_calendar_entries'?v:v.filter(r=>(r.worker_id||r.user_id)==='ben')]));
