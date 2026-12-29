@@ -470,3 +470,5 @@
 #live-workspace .kappy-range input{box-sizing:border-box;min-height:50px;font-size:16px}
 #live-workspace .kappy-range form button{min-height:50px}
 #live-workspace .kappy-range form p{grid-column:1/-1}
+.kappy-hours .kappy-check{display:flex;align-items:center;gap:12px;min-height:48px;margin:12px 0}
+.kappy-hours .kappy-check input{flex:none;width:28px;height:28px;margin:0}

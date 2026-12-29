@@ -1,9 +1,9 @@
-// DRAFT: two weekly documents besides the billing. Neither is sent yet.
+// The two weekly documents besides the billing.
 //   caregiverPdf  for every caregiver: what is coming, each person's hours and total pay, and the detailed care notes.
 //   guardianPdf   for the guardian: a basic status update on one page.
 import {money,spanText,timeText} from '../_shared/weekly-statement.js';
 import {startPdf,LEFT as M,EDGE as R} from './pdf-page.js';
-import {byPerson,weekText} from './weekly-pdf.js';
+import {byPerson,weekText,weeklyPdf} from './weekly-pdf.js';
 const ZONE='America/New_York',h=n=>n.toFixed(2),tidy=n=>String(Math.round(n*100)/100),dayKey=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:ZONE});
 const count=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
 const daysOf=start=>Array.from({length:7},(_,i)=>new Date(Date.parse(start)+i*86400000+43200000));
@@ -56,3 +56,12 @@ export async function guardianPdf(lib,{team,statement,coming,items,events}){
  page.small('"Recorded" means a caregiver logged it in Kappy. A missed day may only mean nobody logged it. Ask the Care Steward if you would like more detail.');
  return page.finish('Private. From records in Kappy, not medical advice.');
 }
+
+// Matches care-items.js in the app. Custom buttons are added after these, by their name.
+const ITEMS=[['water','Water','cups'],['meal','Meals'],['walk','Walks','minutes'],['nap','Naps','minutes'],['outside','Time outside'],['medication','Medication'],['bm','BM']].map(([key,name,unit])=>({key,name,unit}));
+export function careRecords(events,name){
+ const known=new Set(ITEMS.map(i=>i.key)),keyOf=e=>known.has(e.key)?e.key:'custom:'+e.label;
+ const extra=[...new Map(events.filter(e=>!known.has(e.key)).map(e=>[keyOf(e),{key:keyOf(e),name:e.label}])).values()];
+ return {items:[...ITEMS,...extra],events:events.map(e=>({...e,key:keyOf(e),by:name(e.author_id)}))};
+}
+export const documentPdf=(lib,d)=>(d.kind==='caregivers'?caregiverPdf:d.kind==='guardian'?guardianPdf:weeklyPdf)(lib,d);

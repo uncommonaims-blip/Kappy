@@ -4,7 +4,8 @@ import {inflateSync} from 'node:zlib';
 import {writeFileSync} from 'node:fs';
 import * as lib from 'pdf-lib';
 import {handle} from '../supabase/functions/kappy-email/handler.js';
-import {weeklyPdf,byPerson} from '../supabase/functions/kappy-email/weekly-pdf.js';
+import {byPerson} from '../supabase/functions/kappy-email/weekly-pdf.js';
+import {documentPdf} from '../supabase/functions/kappy-email/care-documents.js';
 import {weeklyStatement} from '../supabase/functions/_shared/weekly-statement.js';
 
 // The words on the pages, in the order they were drawn.
@@ -20,7 +21,7 @@ const job=()=>({team_id:'t',kind:'summary',to:'ann@example.test',team:'Maple Hou
  extraWork:[{worker_id:'cara',work_date:'2026-12-23',category:'errand',hours:2,hourly_rate:26.5,notes:'Pharmacy',status:'approved'},{worker_id:'ben',work_date:'2026-12-24',category:'errand',hours:1,hourly_rate:25,notes:'',status:'pending'}],
  checks:[{worker_id:'ben',number:'104',amount:300,written:'2026-12-21',received:null}]});
 const settings={KAPPY_GMAIL_ADDRESS:'kappy@example.test',KAPPY_GMAIL_APP_PASSWORD:'x',SUPABASE_URL:'https://db.example.test',SUPABASE_SERVICE_ROLE_KEY:'service'};
-async function run({jobs=[job()],status=200,gmail=[],makePdf=s=>weeklyPdf(lib,s)}={}){
+async function run({jobs=[job()],status=200,gmail=[],makePdf=s=>documentPdf(lib,s)}={}){
  const calls=[],emails=[];
  const send=async(url,o)=>{const name=url.split('/').at(-1);calls.push([name,JSON.parse(o.body)]);return name==='kappy_claim_billing_emails'?Response.json(jobs,{status}):new Response(null,{status:204})};
  const response=await handle(new Request('https://fn.example.test',{method:'POST',headers:{'x-kappy-key':'shared'},body:'{"weekly":true}'}),n=>settings[n],()=>({sendMail:async m=>{emails.push(m);const e=gmail.shift();if(e)throw Object.assign(Error('refused'),e)}}),send,makePdf);
@@ -92,3 +93,20 @@ test('the reminder names the deadline in Eastern time',async()=>{
  const {emails:[m]}=await run({jobs:[{...job(),kind:'reminder',deadline:'2026-12-29T14:00:00+00:00'}]});
  assert.match(m.subject,/^Final reminder: approve billing by Tuesday, Dec 29(,| at) 9\sAM Eastern$/);assert.match(m.text,/marked as not reviewed/);
 });
+const care=kind=>({...job(),kind,coming:[{start:'2026-12-31T14:00:00+00:00',end:'2027-01-01T02:00:00+00:00',worker_id:null},{start:'2027-01-01T14:00:00+00:00',end:'2027-01-02T02:00:00+00:00',worker_id:'cara'}],
+ events:[['water','Had water','22T15',1.5,null],['water','Had water','22T18',null,null],['meal','Ate a meal','22T17',null,'Half'],['medication','Medication','22T14',null,'Sample A, 1\nSample B, half'],['bm','BM','28T03',null,'Normal'],['custom_ab','Played cards','23T19',null,null]]
+  .map(([key,label,t,amount,details])=>({key,label,at:'2026-12-'+t+':00:00+00:00',amount,details,author_id:'ben'}))});
+test('caregivers get care notes, hours and total pay, but no rates, expenses or reasons',async()=>{
+ const {emails:[m]}=await run({jobs:[care('caregivers')]}),t=words(m.attachments[0].content);
+ assert.match(t,/Ben Ortiz\n17\.00\n\$425\.00\nCara Lind\n14\.00\n\$371\.00\nEveryone\n31\.00\n\$796\.00\n/);assert.match(t,/Sample A, 1; Sample B, half\nBen Ortiz/);
+ assert.match(t,/Shifts that still need someone\n- Thu, Dec 31/);assert.match(t,/Meals: Half/);assert.match(t,/Played cards\n-\n-\n1\n/);assert.match(t,/1\.5\+/);
+ assert.match(t,/BM\n-\n-\n-\n-\n-\n-\n1\n/,'10 PM Sunday Eastern is still Sunday');
+ assert.doesNotMatch(t,/\$25\.00|\$26\.50|40\.25|Groceries|doctor|undefined|NaN/);assert.doesNotMatch(m.text+m.subject,/\$|Sample|BM/,'private details stay in the PDF');
+ assert.match(m.text,/To stop these emails/);assert.equal(m.attachments[0].filename,'Kappy-care-team-week-ending-2026-12-27.pdf');
+});
+test('the guardian gets a short update without pay or detailed notes',async()=>{
+ const {emails:[m]}=await run({jobs:[care('guardian')]}),bytes=m.attachments[0].content,t=words(bytes);
+ assert.equal((await lib.PDFDocument.load(bytes)).getPageCount(),1);assert.match(t,/Medication\nRecorded on 1 of 7 days/);assert.match(t,/Walks\nNothing recorded/);
+ assert.match(t,/1 shift this week still needs a caregiver: Thu, Dec 31/);assert.doesNotMatch(t,/\$|Sample|Half|Normal|doctor|undefined|NaN/);assert.match(m.text,/listed you as the guardian/);
+});
+test('billing emails never carry care details',async()=>{const {emails:[m]}=await run({jobs:[{...care('unreviewed'),events:undefined,coming:undefined}]});assert.doesNotMatch(words(m.attachments[0].content),/Sample|Medication/)});

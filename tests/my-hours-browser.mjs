@@ -86,9 +86,9 @@ try{
  await page.getByRole('button',{name:'Stop Monday emails'}).tap();await page.getByText('Get last week').waitFor();assert.equal(await page.evaluate(()=>calls.at(-1)[1].weekly_billing_email),false);
 
  // Choosing the financial manager and how long to wait for an approval.
- await opener('Financial manager').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('If not approved').selectOption('3');
- await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 9 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Financial manager'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
- assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_settings',{team_id:'t',finance_email:'fay@example.test',wait_days:3}]);
+ await opener('Weekly emails').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('Send on').selectOption('3');
+ await page.getByLabel("Guardian's email").fill('gil@example.test');await page.getByLabel('Email every caregiver').check();await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 9 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Weekly emails'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_settings',{team_id:'t',finance_email:'fay@example.test',guardian_email:'gil@example.test',caregiver_updates:true,wait_days:3}]);
 
  // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.
  const night={...busy,kappy_billing_statements:[],kappy_shift_amendments:[],kappy_work_entries:[],kappy_calendar_entries:[shift('n','ben','2026-12-28T01:00:00.000Z','2026-12-28T13:00:00.000Z')],kappy_expenses:[{id:'g',worker_id:'ben',spent_on:'2026-12-27',category:'groceries',description:'Eggs',amount:5}]};
@@ -108,7 +108,7 @@ try{
  // The database only returns a caregiver's own rows.
  const only=Object.fromEntries(Object.entries(busy).map(([k,v])=>[k,k==='kappy_calendar_entries'?v:v.filter(r=>(r.worker_id||r.user_id)==='ben')]));
  await mount('ben',only);await checkLayout();await shot('caregiver');
- const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|every Monday|Financial manager|Cara/,'a caregiver sees only their own records');
+ const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|every Monday|Weekly emails|Cara/,'a caregiver sees only their own records');
  await page.getByRole('button',{name:'Confirm check received'}).waitFor();
  // Reporting different hours uses date and time pickers in the phone's own time.
  await mount('ben',{kappy_calendar_entries:[shift('a','ben','2026-12-21T13:00:00.000Z','2026-12-22T01:00:00.000Z')]});await opener('Report different hours').tap();await checkLayout();await shot('hours');

@@ -2,24 +2,29 @@
 --   summary     Monday morning, for administrators who ask for it in My Hours.
 --   approved    for the team's financial manager, once a week is approved.
 --   unreviewed  for the financial manager, when nobody approved the week in time. It never marks the week as approved.
+--   caregivers  a week's hours, total pay and care notes, for the whole care team. Off until a Care Steward turns it on.
+--   guardian    a one-page status update, for one address.
 --   reminder    for every Care Steward (administrator), an hour before that happens.
--- Needs 20261228210000_email_alerts.sql, and uses its kappy_email_url and kappy_email_key secrets: without them nothing is sent.
+-- Needs 20261229030000_care_details_and_ranges.sql (already live) and 20261228210000_email_alerts.sql, and uses its kappy_email_url and kappy_email_key secrets: without them nothing is sent.
 begin;
 do $$ begin
  if exists(select 1 from pg_available_extensions where name='pg_cron') then create extension if not exists pg_cron; end if;
 end $$;
-alter table public.kappy_chat_preferences add column weekly_billing_email boolean not null default false;
+alter table public.kappy_chat_preferences add column weekly_billing_email boolean not null default false,
+ add column weekly_update_email boolean not null default true;
 
 -- Where a team's billing goes. The address can be someone who has no Kappy account.
 create table public.kappy_billing_settings(
  team_id uuid primary key references public.kappy_teams(id) on delete cascade,
  finance_email text check(finance_email ~ '^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$' and length(finance_email)<=254),
+ guardian_email text check(guardian_email ~ '^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$' and length(guardian_email)<=254),
+ caregiver_updates boolean not null default false,
  wait_days integer not null default 1 check(wait_days between 1 and 5), -- days after Monday, at 9 AM Eastern
  changed_at timestamptz not null default now()
 );
 alter table public.kappy_billing_settings enable row level security;
 revoke all on public.kappy_billing_settings from anon,authenticated;
-grant select,insert(team_id,finance_email,wait_days),update(team_id,finance_email,wait_days) on public.kappy_billing_settings to authenticated;
+grant select,insert(team_id,finance_email,guardian_email,caregiver_updates,wait_days),update(team_id,finance_email,guardian_email,caregiver_updates,wait_days) on public.kappy_billing_settings to authenticated;
 create policy billing_settings_admin on public.kappy_billing_settings for all to authenticated using(kappy_private.is_admin(team_id)) with check(kappy_private.is_admin(team_id));
 create function kappy_private.stamp_billing_settings() returns trigger language plpgsql set search_path='' as $$ begin new.changed_at:=now(); return new; end $$;
 revoke all on function kappy_private.stamp_billing_settings() from public,anon,authenticated;
@@ -27,7 +32,7 @@ create trigger stamp_billing_settings before insert or update on public.kappy_bi
 
 create table kappy_private.billing_email_log(
  team_id uuid not null references public.kappy_teams(id) on delete cascade,
- kind text not null check(kind in ('summary','reminder','unreviewed','approved')),
+ kind text not null check(kind in ('summary','reminder','unreviewed','approved','caregivers','guardian')),
  recipient text not null,
  period_end timestamptz not null,
  state text not null default 'sending' check(state in ('sending','sent','failed','unsure')),
@@ -46,10 +51,18 @@ language sql stable security definer set search_path='' as $$
  ), admins as (
   select m.team_id,m.user_id,lower(trim(u.email)) as email from public.kappy_members m join auth.users u on u.id=m.user_id
   where m.active and m.role='admin' and nullif(trim(u.email),'') is not null
- ), finance as (
+ ), settings as (
   -- A wait that was already over when the settings were saved does not count, so saving never sends a week by surprise.
-  select f.team_id,lower(trim(f.finance_email)) as email,f.changed_at,w.clock,w.monday,w.monday+f.wait_days*interval '1 day'+interval '9 hours' as deadline
-  from public.kappy_billing_settings f cross join w where f.finance_email is not null
+  select f.*,w.clock,w.monday,w.monday+f.wait_days*interval '1 day'+interval '9 hours' as deadline
+  from public.kappy_billing_settings f cross join w
+ ), finance as (
+  select s.*,lower(trim(s.finance_email)) as email from settings s where s.finance_email is not null
+ ), updates as (
+  -- A week with no shifts and nothing recorded has nothing to tell.
+  select s.* from settings s where s.clock>=s.deadline and s.changed_at<s.deadline at time zone 'America/New_York'
+   and (exists(select 1 from public.kappy_calendar_entries c where c.team_id=s.team_id and c.kind='shift' and c.status='approved'
+      and c.starts_at<s.monday at time zone 'America/New_York' and c.ends_at>(s.monday-interval '7 days') at time zone 'America/New_York')
+    or exists(select 1 from public.kappy_activity_events v where v.team_id=s.team_id and v.occurred_at>=(s.monday-interval '7 days') at time zone 'America/New_York' and v.occurred_at<s.monday at time zone 'America/New_York'))
  ), waiting as (
   select f.* from finance f where f.changed_at<f.deadline at time zone 'America/New_York'
    and not exists(select 1 from public.kappy_billing_statements s where s.team_id=f.team_id and s.period_end=f.monday at time zone 'America/New_York')
@@ -67,6 +80,13 @@ language sql stable security definer set search_path='' as $$
    where f.clock>=f.deadline-interval '1 hour' and f.clock<f.deadline
   union all
   select f.team_id,'unreviewed',f.email,f.monday,f.deadline from waiting f where f.clock>=f.deadline
+  union all
+  select x.team_id,'guardian',lower(trim(x.guardian_email)),x.monday,null from updates x where x.guardian_email is not null
+  union all
+  -- Family members are not on the care team, so they are left out here.
+  select x.team_id,'caregivers',lower(trim(u.email)),x.monday,null from updates x join public.kappy_members m on m.team_id=x.team_id and m.active and m.role in ('caregiver','admin')
+   join auth.users u on u.id=m.user_id left join public.kappy_chat_preferences p on p.team_id=m.team_id and p.user_id=m.user_id
+   where x.caregiver_updates and coalesce(p.weekly_update_email,true) and nullif(trim(u.email),'') is not null
   union all
   select f.team_id,'approved',f.email,s.period_end at time zone 'America/New_York',null from finance f
    join public.kappy_billing_statements s on s.team_id=f.team_id and s.approved_at>=f.changed_at and s.approved_at>p_now-interval '7 days'
@@ -86,7 +106,7 @@ begin
   insert into kappy_private.billing_email_log(team_id,kind,recipient,period_end,updated_at) values(d.team_id,d.kind,d.email,d.period_end,p_now)
    on conflict(team_id,kind,recipient,period_end) do update set state='sending',attempts=billing_email_log.attempts+1,updated_at=p_now;
   v_from:=(d.period_start at time zone 'America/New_York')::date;v_to:=(d.period_end at time zone 'America/New_York')::date;
-  v_jobs:=v_jobs||jsonb_build_object(
+  v_jobs:=v_jobs||jsonb_build_array(jsonb_build_object(
    'team_id',d.team_id,'kind',d.kind,'to',d.email,'deadline',d.deadline,
    'replaces',d.kind='approved' and exists(select 1 from kappy_private.billing_email_log l where l.team_id=d.team_id and l.kind='unreviewed' and l.recipient=d.email and l.period_end=d.period_end and l.state in ('sent','unsure')),
    'start',d.period_start,'end',d.period_end,
@@ -105,7 +125,14 @@ begin
    'extraWork',(select coalesce(jsonb_agg(jsonb_build_object('worker_id',x.worker_id,'work_date',x.work_date,'category',x.category,'hours',x.hours,'hourly_rate',x.hourly_rate,'notes',x.notes,'status',x.status) order by x.work_date,x.created_at),'[]')
      from public.kappy_work_entries x where x.team_id=d.team_id and x.category<>'coverage' and x.work_date>=v_from and x.work_date<v_to),
    'checks',(select coalesce(jsonb_agg(jsonb_build_object('worker_id',k.worker_id,'number',k.check_number,'amount',k.amount,'written',k.written_on,'received',k.received_at) order by k.written_on,k.created_at),'[]')
-     from public.kappy_payments k where k.team_id=d.team_id and k.week_start=v_from));
+     from public.kappy_payments k where k.team_id=d.team_id and k.week_start=v_from))
+   -- Care details go only into the two documents that show them.
+   ||case when d.kind in ('caregivers','guardian') then jsonb_build_object(
+   'coming',(select coalesce(jsonb_agg(jsonb_build_object('start',c.starts_at,'end',c.ends_at,'worker_id',c.assigned_to) order by c.starts_at,c.id),'[]')
+     from public.kappy_calendar_entries c where c.team_id=d.team_id and c.kind='shift' and c.status='approved' and c.ends_at>p_now
+      and c.starts_at>=d.period_end and c.starts_at<(v_to+7)::timestamp at time zone 'America/New_York'),
+   'events',(select coalesce(jsonb_agg(jsonb_build_object('key',v.activity_key,'label',v.activity_label,'at',v.occurred_at,'amount',v.amount,'details',v.details,'author_id',v.author_id) order by v.occurred_at),'[]')
+     from public.kappy_activity_events v where v.team_id=d.team_id and v.occurred_at>=d.period_start and v.occurred_at<d.period_end)) else '{}'::jsonb end);
  end loop;
  return v_jobs;
 end $$;

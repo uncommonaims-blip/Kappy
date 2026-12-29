@@ -80,6 +80,33 @@ delete from public.kappy_billing_statements where team_id=s.id('team');
 select s.is('clearing the address',s.act('ann','update public.kappy_billing_settings set finance_email=null'),'ok 1');
 select s.saved('2026-12-27 15:00Z') \g /dev/null
 select s.is('stops all of it',s.due('2026-12-29 13:00Z')||s.due('2026-12-29 14:00Z'),'nobodynobody');
+
+-- The care team's week and the guardian's update.
+delete from kappy_private.billing_email_log;delete from public.kappy_activity_events where team_id=s.id('team');delete from public.kappy_chat_preferences where team_id=s.id('team');
+insert into public.kappy_members(team_id,user_id,role) values(s.id('team'),s.id('zoe'),'family');
+insert into public.kappy_activity_events(team_id,author_id,activity_key,activity_label,occurred_at,details) values
+ (s.id('team'),s.id('ben'),'medication','Medication','2026-12-21 05:00Z','first'),(s.id('team'),s.id('ben'),'medication','Medication','2026-12-28 04:59Z','last'),(s.id('team'),s.id('ben'),'medication','Medication','2026-12-28 05:00Z','next week'),(s.id('other'),s.id('zoe'),'meal','Ate a meal','2026-12-22 05:00Z','other team');
+insert into public.kappy_calendar_entries(team_id,created_by,assigned_to,kind,status,starts_at,ends_at,title) values(s.id('team'),s.id('ann'),null,'shift','approved','2026-12-31 13:00Z','2027-01-01 01:00Z',''),(s.id('team'),s.id('ann'),null,'shift','approved','2027-01-05 13:00Z','2027-01-06 01:00Z','');
+select s.is('caregivers get nothing until a Care Steward turns it on',s.due('2026-12-29 14:00Z'),'nobody');
+select s.is('a caregiver cannot turn it on',s.act('cara','update public.kappy_billing_settings set caregiver_updates=true'),'ok 0');
+select s.is('a Care Steward can',s.act('ann','update public.kappy_billing_settings set caregiver_updates=true,guardian_email=''Gil@example.test'''),'ok 1');
+select s.is('saving it after Tuesday''s time sends nothing by surprise',(select count(*)::text from kappy_private.due_billing_emails(now()) where kind in('caregivers','guardian') and period_end<now()-interval '7 days'),'0');
+select s.saved('2026-12-27 15:00Z') \g /dev/null
+select s.is('nothing before 9 AM Tuesday',s.due('2026-12-29 13:59Z'),'nobody');
+create function s.who(at timestamptz) returns text language sql as $$ select coalesce(string_agg(kind||' '||email,', ' order by kind,email),'nobody') from kappy_private.due_billing_emails(at) $$;
+select s.is('then the care team and the guardian, but not family members',s.who('2026-12-29 14:00Z'),'caregivers ann@example.test, caregivers ben@example.test, caregivers cara@example.test, caregivers dan@example.test, guardian gil@example.test');
+select s.is('a caregiver can opt out',s.act('cara',format('insert into public.kappy_chat_preferences(team_id,user_id,weekly_update_email) values(%L,%L,false)',s.id('team'),s.id('cara'))),'ok 1');
+update public.kappy_members set active=false where team_id=s.id('team') and user_id=s.id('dan');
+select s.is('and one who left gets none',s.who('2026-12-29 14:00Z'),'caregivers ann@example.test, caregivers ben@example.test, guardian gil@example.test');
+update public.kappy_members set active=true where team_id=s.id('team');
+create table s.care as select e from jsonb_array_elements(kappy_private.claim_billing_emails('2026-12-29 14:00Z')) e;
+select s.is('only this team''s records from Monday through Sunday',(select jsonb_path_query_array(e,'$.events[*].details')::text from s.care where e->>'kind'='guardian'),'["first", "last"]');
+select s.is('and only this week''s coming shifts',(select jsonb_array_length(e->'coming')::text from s.care where e->>'kind'='guardian'),'1');
+select s.is('each goes once',s.who('2026-12-29 14:10Z'),'nobody');
+delete from kappy_private.billing_email_log;update public.kappy_billing_settings set finance_email='fay@example.test' where team_id=s.id('team');select s.saved('2026-12-27 15:00Z') \g /dev/null
+select s.is('the billing email never carries care records',(select string_agg((e ? 'events')::text,',') from jsonb_array_elements(kappy_private.claim_billing_emails('2026-12-29 14:00Z')) e where e->>'kind'='unreviewed'),'false');
+delete from public.kappy_billing_settings;delete from kappy_private.billing_email_log;delete from public.kappy_members where team_id=s.id('team') and user_id=s.id('zoe');
+insert into public.kappy_chat_preferences(team_id,user_id) select s.id('team'),s.id('ann') on conflict do nothing;
 update public.kappy_chat_preferences set weekly_billing_email=true;
 
 create function s.weekly_refused(k text) returns text language plpgsql as $$ begin perform public.kappy_claim_billing_emails(k); return 'let in'; exception when others then return sqlerrm; end $$;
