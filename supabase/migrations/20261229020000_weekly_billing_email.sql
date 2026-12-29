@@ -2,7 +2,7 @@
 --   summary     Monday morning, for administrators who ask for it in My Hours.
 --   approved    for the team's financial manager, once a week is approved.
 --   unreviewed  for the financial manager, when nobody approved the week in time. It never marks the week as approved.
---   reminder    for every administrator, the day before that happens.
+--   reminder    for every Care Steward (administrator), an hour before that happens.
 -- Needs 20261228210000_email_alerts.sql, and uses its kappy_email_url and kappy_email_key secrets: without them nothing is sent.
 begin;
 do $$ begin
@@ -14,7 +14,7 @@ alter table public.kappy_chat_preferences add column weekly_billing_email boolea
 create table public.kappy_billing_settings(
  team_id uuid primary key references public.kappy_teams(id) on delete cascade,
  finance_email text check(finance_email ~ '^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$' and length(finance_email)<=254),
- wait_days integer not null default 2 check(wait_days between 1 and 5), -- days after Monday, 7 AM Eastern
+ wait_days integer not null default 1 check(wait_days between 1 and 5), -- days after Monday, at 9 AM Eastern
  changed_at timestamptz not null default now()
 );
 alter table public.kappy_billing_settings enable row level security;
@@ -48,7 +48,7 @@ language sql stable security definer set search_path='' as $$
   where m.active and m.role='admin' and nullif(trim(u.email),'') is not null
  ), finance as (
   -- A wait that was already over when the settings were saved does not count, so saving never sends a week by surprise.
-  select f.team_id,lower(trim(f.finance_email)) as email,f.changed_at,w.clock,w.monday,w.monday+f.wait_days*interval '1 day'+interval '7 hours' as deadline
+  select f.team_id,lower(trim(f.finance_email)) as email,f.changed_at,w.clock,w.monday,w.monday+f.wait_days*interval '1 day'+interval '9 hours' as deadline
   from public.kappy_billing_settings f cross join w where f.finance_email is not null
  ), waiting as (
   select f.* from finance f where f.changed_at<f.deadline at time zone 'America/New_York'
@@ -58,12 +58,13 @@ language sql stable security definer set search_path='' as $$
     or exists(select 1 from public.kappy_expenses e where e.team_id=f.team_id and e.spent_on>=(f.monday-interval '7 days')::date and e.spent_on<f.monday::date)
     or exists(select 1 from public.kappy_work_entries x where x.team_id=f.team_id and x.category<>'coverage' and x.status<>'declined' and x.work_date>=(f.monday-interval '7 days')::date and x.work_date<f.monday::date))
  ), due as (
-  select a.team_id,'summary' as kind,a.email,w.monday,null::timestamp as deadline from w cross join admins a
+  select a.team_id,'summary' as kind,a.email,w.monday,f.deadline from w cross join admins a
+   left join waiting f on f.team_id=a.team_id
    join public.kappy_chat_preferences p on p.team_id=a.team_id and p.user_id=a.user_id
    where p.weekly_billing_email and w.clock>=w.monday+interval '7 hours'
   union all
   select f.team_id,'reminder',a.email,f.monday,f.deadline from waiting f join admins a on a.team_id=f.team_id
-   where f.clock>=f.deadline-interval '1 day' and f.clock<f.deadline
+   where f.clock>=f.deadline-interval '1 hour' and f.clock<f.deadline
   union all
   select f.team_id,'unreviewed',f.email,f.monday,f.deadline from waiting f where f.clock>=f.deadline
   union all

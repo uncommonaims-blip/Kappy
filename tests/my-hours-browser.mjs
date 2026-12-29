@@ -86,8 +86,8 @@ try{
  await page.getByRole('button',{name:'Stop Monday emails'}).tap();await page.getByText('Get last week').waitFor();assert.equal(await page.evaluate(()=>calls.at(-1)[1].weekly_billing_email),false);
 
  // Choosing the financial manager and how long to wait for an approval.
- await opener('Financial manager').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('If nobody approves').selectOption('3');
- await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 7 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Financial manager'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
+ await opener('Financial manager').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('If not approved').selectOption('3');
+ await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 9 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Financial manager'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_settings',{team_id:'t',finance_email:'fay@example.test',wait_days:3}]);
 
  // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.

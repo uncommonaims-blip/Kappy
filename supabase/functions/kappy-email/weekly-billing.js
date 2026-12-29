@@ -4,16 +4,16 @@ import {weekText} from './weekly-pdf.js';
 // The financial manager needs hours and amounts, not a caregiver's reasons, which can mention someone's health.
 const withoutNotes=s=>({...s,lines:s.lines.map(l=>({...l,description:!l.scheduled&&!l.start.includes('T')?l.description.split(' ')[0]:l.description==='Scheduled shift'?l.description:'Hours changed'}))});
 const wording=(job,week)=>{
+ const by=job.deadline&&new Date(job.deadline).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'long',month:'short',day:'numeric',hour:'numeric'})+' Eastern';
  const attached='The billing for '+job.team+', '+week+', is attached as a PDF.\n\n',
   why='\n\nYou get this because '+job.team+' chose you as its financial manager. If that is a mistake, please reply to this email.';
  if(job.kind==='approved')return ['Approved: Kappy billing, '+week,attached+'This week is approved.'+(job.replaces?' It replaces the unreviewed version you were sent earlier.':'')+why];
- if(job.kind==='unreviewed')return ['Not reviewed: Kappy billing, '+week,attached+'Nobody has reviewed or approved it. Kappy sent it because the time to approve it ran out, so please check it before paying.'+why];
+ if(job.kind==='unreviewed')return ['Not reviewed: Kappy billing, '+week,attached+'The Care Steward has not reviewed or approved it. Kappy sent it because the time to approve it ran out, so please check it before paying.'+why];
  if(job.kind==='reminder'){
-  const by=new Date(job.deadline).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'long',month:'short',day:'numeric',hour:'numeric'});
-  return ['Please approve billing by '+by,'The billing for '+job.team+', '+week+', is not approved yet. It is attached as a PDF.\n\nIf nobody approves it by '+by+' Eastern, Kappy will send it to your financial manager marked as not reviewed. To approve it, open My Hours in Kappy.\n\n'+job.app];
+  return ['Final reminder: approve billing by '+by,'The billing for '+job.team+', '+week+', is not approved yet. It is attached as a PDF.\n\nIf no Care Steward approves it by '+by+', Kappy will send it to your financial manager marked as not reviewed. To approve it, open My Hours in Kappy.\n\n'+job.app];
  }
  return ['Kappy billing, '+week,'The billing summary for '+job.team+', '+week+', is attached as a PDF.\n\n'+
-  (job.approved_at?'This week is approved.':'This week is not approved yet, so its totals can still change.')+'\n\n'+job.app+'\n\nTo stop these emails, open My Hours in Kappy and tap Stop Monday emails.'];
+  (job.approved_at?'This week is approved.':'This week is not approved yet, so its totals can still change.'+(by?' If no Care Steward approves it by '+by+', it goes to your financial manager marked as not reviewed.':''))+'\n\n'+job.app+'\n\nTo stop these emails, open My Hours in Kappy and tap Stop Monday emails.'];
 };
 export async function sendWeeklyBilling({key,rpc,deliver,makePdf,app,reply}){
  const claimed=await rpc('kappy_claim_billing_emails',{p_key:key}).catch(()=>null);

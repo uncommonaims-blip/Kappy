@@ -43,10 +43,10 @@ export async function mountCalendarBilling(client,host,user,teamId,members,manag
   // Where the week goes once it is approved, or once the wait runs out.
   const saved=await q(client.from('kappy_billing_settings').select('finance_email,wait_days').eq('team_id',teamId).maybeSingle());
   const form=el('form'),email=el('input'),wait=el('select'),save=el('button','Save'),state=el('p'),days=['Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  email.type='email';email.maxLength=254;email.autocomplete='off';days.forEach((d,i)=>{const o=el('option',d+', 7 AM Eastern');o.value=i+1;wait.append(o)});save.type='submit';save.className='kappy-primary';
-  email.value=saved?.finance_email||'';wait.value=saved?.wait_days||2;
-  const tell=()=>{state.textContent=email.value?'Billing goes to '+email.value+' once approved, or on '+days[wait.value-1]+' at 7 AM marked "Not reviewed". You get a reminder the day before.':'Leave the email empty to send nothing.'};tell();
-  form.append(field("Financial manager's email",email),field('If nobody approves, send it on',wait),save);
+  email.type='email';email.maxLength=254;email.autocomplete='off';days.forEach((d,i)=>{const o=el('option',d+', 9 AM Eastern');o.value=i+1;wait.append(o)});save.type='submit';save.className='kappy-primary';
+  email.value=saved?.finance_email||'';wait.value=saved?.wait_days||1;
+  const tell=()=>{state.textContent=email.value?'Billing goes to '+email.value+' once approved, or on '+days[wait.value-1]+' at 9 AM marked "Not reviewed". The Care Steward gets a final reminder at 8 AM that day.':'Leave the email empty to send nothing.'};tell();
+  form.append(field("Financial manager's email",email),field('If not approved, send it on',wait),save);
   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;email.value=email.value.trim();try{await q(client.from('kappy_billing_settings').upsert({team_id:teamId,finance_email:email.value||null,wait_days:Number(wait.value)}));tell();status.textContent='Financial manager saved'}catch(err){status.textContent=err.message}finally{save.disabled=false}};
   box.append(opener('Financial manager',state,form));
  }

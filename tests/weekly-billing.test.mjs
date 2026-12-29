@@ -78,7 +78,7 @@ test('each person\'s figures add up to the statement',()=>{
 test('an unreviewed week tells the financial manager so and leaves out private reasons',async()=>{
  const {emails:[m],calls}=await run({jobs:[{...job(),kind:'unreviewed',to:'fay@example.test'}]}),t=words(m.attachments[0].content);
  if(process.env.SAMPLE)writeFileSync(process.env.SAMPLE.replace('sample','sample-not-reviewed'),m.attachments[0].content);
- assert.match(m.subject,/^Not reviewed: /);assert.match(m.text,/Nobody has reviewed/);assert.match(t,/Not reviewed\. Sent automatically/);assert.match(t,/Still unsettled/);
+ assert.match(m.subject,/^Not reviewed: /);assert.match(m.text,/Care Steward has not reviewed/);assert.match(t,/Not reviewed\. Sent automatically/);assert.match(t,/Still unsettled/);
  assert.doesNotMatch(t+m.text,/doctor|Pharmacy|is approved/);assert.match(t,/Hours changed\. Scheduled for 12\.00 hours/);assert.match(t,/Errand\n/);assert.match(t,/\$836\.25/);
  assert.deepEqual(calls.at(-1),['kappy_finish_billing_email',{p_team:'t',p_kind:'unreviewed',p_to:'fay@example.test',p_end:job().end,p_sent:true}]);
 });
@@ -89,6 +89,6 @@ test('a late approval says it replaces the unreviewed version',async()=>{
  assert.doesNotMatch(words(emails[0].attachments[0].content),/doctor|Pharmacy|Not reviewed/);
 });
 test('the reminder names the deadline in Eastern time',async()=>{
- const {emails:[m]}=await run({jobs:[{...job(),kind:'reminder',deadline:'2026-12-30T12:00:00+00:00'}]});
- assert.match(m.subject,/^Please approve billing by Wednesday, Dec 30(,| at) 7\sAM$/);assert.match(m.text,/marked as not reviewed/);
+ const {emails:[m]}=await run({jobs:[{...job(),kind:'reminder',deadline:'2026-12-29T14:00:00+00:00'}]});
+ assert.match(m.subject,/^Final reminder: approve billing by Tuesday, Dec 29(,| at) 9\sAM Eastern$/);assert.match(m.text,/marked as not reviewed/);
 });

@@ -44,7 +44,7 @@ export async function weeklyPdf(lib,{team,statement,approved,unreviewed,warnings
 
  y-=16;put('Kappy weekly billing',M,y,{f:bold,size:20});y-=8;
  paragraph(team,{f:bold,size:12});paragraph(weekText(statement.start,statement.end));
- paragraph(approved?'Approved '+easternDay(approved):unreviewed?'Not reviewed. Sent automatically because nobody approved it in time.':'Not approved yet. These totals can still change.',{f:bold});
+ paragraph(approved?'Approved '+easternDay(approved):unreviewed?'Not reviewed. Sent automatically because the Care Steward did not approve it in time.':'Not approved yet. These totals can still change.',{f:bold});
  y-=12;page.drawRectangle({x:M,y:y-52,width:RIGHT-M,height:52,color:fill});
  [['Pay',pay],['Expenses',spent],['Total',pay+spent]].forEach(([t,n],i)=>{const x=M+16+i*172;put(t,x,y-19,{size:9.5,color:grey});put(money(n),x,y-39,{f:bold,size:16})});y-=52;
  if(!lines.length&&!expenses.length){y-=12;paragraph('No shifts, extra work or expenses were recorded for this week.')}
