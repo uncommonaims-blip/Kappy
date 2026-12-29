@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css'};
-for(const f of ['live-workspace','calendar-days','schedule-requests','shift-offers','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals'])files['/'+f+'.js']='text/javascript';
+for(const f of ['live-workspace','calendar-days','schedule-requests','shift-offers','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
