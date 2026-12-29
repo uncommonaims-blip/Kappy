@@ -1,8 +1,9 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.24-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.24-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.24-beta";
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.25-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.25-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.25-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.25-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -27,7 +28,9 @@ export function mountLiveWorkspace(client, host, user) {
       }
       const requests=await call(client.from('kappy_join_requests').select('status').eq('user_id',user.id));
       const teams=await call(client.from('kappy_teams').select('id,name').order('created_at'));
+      const deleted=await loadDeletedTeams(client);
       if(!teams.length){
+        root.append(deletedTeams(client,deleted,refresh));
         if(requests.length||token){root.append(message(requests.some(r=>r.status==='pending')?'Waiting for team administrator approval.':requests.some(r=>r.status==='declined')?'Membership request declined.':'No approved team access yet.'));const retry=el('button','Check membership status');retry.onclick=refresh;root.append(retry);return;}
         root.append(message('No care team yet. Create one to start sharing records.'));
         const form=el('form');const name=el('input');name.required=true;name.maxLength=100;name.placeholder='Care team name';name.setAttribute('aria-label','Care team name');
@@ -378,6 +381,8 @@ export function mountLiveWorkspace(client, host, user) {
         for(const request of pending){const item=el('div');item.append(el('strong',request.display_name),el('p','Signed in as '+request.contact));const role=el('select');for(const r of ['caregiver','family','admin']){const o=el('option',r);o.value=r;role.append(o)}item.append(role);for(const [approve,label] of [[true,'Approve'],[false,'Decline']]){const b=el('button',label);b.onclick=async()=>{try{await call(client.rpc('kappy_review_join',{p_team:teamId,p_user:request.user_id,p_approve:approve,p_role:role.value}));await refresh()}catch(e){info.textContent=e.message}};item.append(b)}invitations.append(item)}
         panes.people.append(invitations);
       }
+      panes.people.append(deletedTeams(client,deleted,refresh));
+      if(isAdmin&&deleted)panes.people.append(deleteTeam(client,teams.find(t=>t.id===teamId),memberData.filter(m=>m.user_id!==user.id),async until=>{const name=teams.find(t=>t.id===teamId).name;teamId=null;channel='general';chatOpen=false;directName='';await refresh();root.prepend(message(name+' was deleted. You can restore it from the Team screen until '+until+'.'))}));
       const workHost=el('div');panes.payroll.append(workHost);await mountWorkRecords(client,workHost,user,teamId);
       const reload=el('button','Refresh shared records');reload.type='button';reload.addEventListener('click',refresh);root.append(reload);
     } catch(err){root.append(message('Shared workspace unavailable: '+err.message))}
