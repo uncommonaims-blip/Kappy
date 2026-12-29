@@ -1,9 +1,9 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.32-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.32-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.32-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.32-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.34-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.34-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.34-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.34-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -40,7 +40,7 @@ export function mountLiveWorkspace(client, host, user) {
       const deleted=await loadDeletedTeams(client);
       if(!teams.length){
         root.append(deletedTeams(client,deleted,refresh));
-        if(requests.length||token){root.append(message(requests.some(r=>r.status==='pending')?'Waiting for team administrator approval.':requests.some(r=>r.status==='declined')?'Membership request declined.':'No approved team access yet.'));const retry=el('button','Check membership status');retry.onclick=refresh;root.append(retry);return;}
+        if(requests.length||token){root.append(message(requests.some(r=>r.status==='pending')?'Waiting for the Care Steward to approve you.':requests.some(r=>r.status==='declined')?'Membership request declined.':'No approved team access yet.'));const retry=el('button','Check membership status');retry.onclick=refresh;root.append(retry);return;}
         root.append(message('No care team yet. Create one to start sharing records.'));
         const form=el('form');const name=el('input');name.required=true;name.maxLength=100;name.placeholder='Care team name';name.setAttribute('aria-label','Care team name');
         const button=el('button','Create team');button.type='submit';form.append(name,button);root.append(form);
@@ -362,7 +362,7 @@ export function mountLiveWorkspace(client, host, user) {
       wellbeing.prepend(wf);
       wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;try{await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}));await refresh()}catch(err){root.append(message('Check-in not saved: '+err.message))}finally{save.disabled=false}});
       await mountTeamNotifications(client,panes.calendar,user,teamId,()=>calendarReload());
-      const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const roleName=r=>({admin:'Administrator',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
+      const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const roleName=r=>({admin:'Care Steward',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
       const isAdmin=memberData.some(m=>m.user_id===user.id&&m.role==='admin');
       const profile=el('dialog');profile.className='kappy-member-profile';team.append(profile);
       const dmStatus=el('p');dmStatus.setAttribute('role','status');
@@ -389,7 +389,7 @@ export function mountLiveWorkspace(client, host, user) {
         invitations.append(share,link,copy,rotate,info,el('h3','Pending membership requests'));
         const pending=await call(client.rpc('kappy_pending_requests',{p_team:teamId}));
         if(!pending.length)invitations.append(el('p','No pending requests'));
-        for(const request of pending){const item=el('div');item.append(el('strong',request.display_name),el('p','Signed in as '+request.contact));const role=el('select');for(const r of ['caregiver','family','admin']){const o=el('option',r);o.value=r;role.append(o)}item.append(role);for(const [approve,label] of [[true,'Approve'],[false,'Decline']]){const b=el('button',label);b.onclick=async()=>{try{await call(client.rpc('kappy_review_join',{p_team:teamId,p_user:request.user_id,p_approve:approve,p_role:role.value}));await refresh()}catch(e){info.textContent=e.message}};item.append(b)}invitations.append(item)}
+        for(const request of pending){const item=el('div');item.append(el('strong',request.display_name),el('p','Signed in as '+request.contact));const role=el('select');for(const r of ['caregiver','family','admin']){const o=el('option',roleName(r));o.value=r;role.append(o)}item.append(role);for(const [approve,label] of [[true,'Approve'],[false,'Decline']]){const b=el('button',label);b.onclick=async()=>{try{await call(client.rpc('kappy_review_join',{p_team:teamId,p_user:request.user_id,p_approve:approve,p_role:role.value}));await refresh()}catch(e){info.textContent=e.message}};item.append(b)}invitations.append(item)}
         panes.people.append(invitations);
       }
       panes.people.append(deletedTeams(client,deleted,refresh));
