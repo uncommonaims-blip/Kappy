@@ -29,10 +29,11 @@ try{
    q.maybeSingle=()=>{one=true;return q};q.insert=q.upsert=row=>{calls.push([table,row]);db[table].push(row);return q};
    q.then=(ok,bad)=>Promise.resolve({data:one?rows[0]??null:rows}).then(ok,bad);return q};
   const {mountWorkRecords}=await import('/work-records.js');
-  await mountWorkRecords({from,rpc:async()=>({data:people})},document.getElementById('hours'),{id:user},'t');
+  window.mountAgain=who=>mountWorkRecords({from,rpc:async()=>({data:people})},document.getElementById('hours'),{id:who},'t');
+  await mountAgain(user);
  },{user,data});
  const text=()=>page.locator('#hours').innerText(),opener=t=>page.locator('summary',{hasText:t});
- const shot=async name=>{if(process.env.SHOTS)await page.locator('#hours').screenshot({path:process.env.SHOTS+'/'+name+'.png'})};
+ const shot=async name=>{if(process.env.SHOTS){await page.waitForTimeout(500);await page.locator('#hours').screenshot({path:process.env.SHOTS+'/'+name+'.png'})}};
  // Everything that can be tapped is large, and neighbours never touch.
  const checkLayout=async()=>{
   assert.doesNotMatch(await text(),/\d{4}-\d\d-\d\d|T\d\d:\d\d|undefined|NaN|Invalid/,'dates are written for people');
@@ -84,11 +85,27 @@ try{
  await page.waitForFunction(()=>/8\.00\s+\$200\.00/.test(document.querySelector('#hours').innerText));
  assert.ok(await page.getByRole('button',{name:'Approve weekly statement'}).isDisabled(),'a week cannot be approved before it ends');
 
+ // Recording a check: nobody is chosen for you, and people who left can still be paid.
+ await mount('ann',busy);await page.evaluate(()=>{db.kappy_members.find(m=>m.user_id==='cara').active=false});
+ await page.evaluate(()=>mountAgain('ann'));await opener('Record a check').tap();const payee=page.locator('#hours select',{hasText:'Choose a person'});
+ assert.deepEqual(await payee.locator('option').allInnerTexts(),['Choose a person','You','Ben','Cara (left the team)']);assert.equal(await payee.inputValue(),'');
+ await payee.selectOption('ben');await page.getByLabel('Amount ($)').last().fill('325');await page.getByLabel('Check number').fill('105');await page.getByLabel('Where left').fill('Handed over');await checkLayout();await page.getByRole('button',{name:'Save check'}).tap();
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='kappy_payments'));
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_payments',{team_id:'t',week_start:'2026-12-28',recorded_by:'ann',worker_id:'ben',amount:325,check_number:'105',written_on:'2026-12-28',delivery_note:'Handed over'}]);
+
  // The database only returns a caregiver's own rows.
  const only=Object.fromEntries(Object.entries(busy).map(([k,v])=>[k,k==='kappy_calendar_entries'?v:v.filter(r=>(r.worker_id||r.user_id)==='ben')]));
  await mount('ben',only);await checkLayout();await shot('caregiver');
  const own=await text();assert.doesNotMatch(own,/Set hourly rates|Approve weekly|Cara/,'a caregiver sees only their own records');
  await page.getByRole('button',{name:'Confirm check received'}).waitFor();
+ // Reporting different hours uses date and time pickers in the phone's own time.
+ await mount('ben',{kappy_calendar_entries:[shift('a','ben','2026-12-21T13:00:00.000Z','2026-12-22T01:00:00.000Z')]});await opener('Report different hours').tap();await checkLayout();await shot('hours');
+ assert.equal(await page.getByLabel('I started').inputValue(),'2026-12-21T08:00');assert.equal(await page.getByLabel('I finished').inputValue(),'2026-12-21T20:00');
+ const send=page.getByRole('button',{name:'Send for approval'});await page.getByLabel('What changed?').fill('Stayed late');
+ await page.getByLabel('I finished').fill('2026-12-21T07:00');await send.tap();await page.getByText('must be after the start').waitFor();
+ await page.getByLabel('I finished').fill('2026-12-30T07:00');await send.tap();await page.getByText('once you have finished').waitFor();assert.equal(await page.evaluate(()=>calls.length),0);
+ await page.getByLabel('I finished').fill('2026-12-21T21:30');await send.tap();await page.getByText('Sent for approval').waitFor();
+ assert.deepEqual(await page.evaluate(()=>calls),[['kappy_shift_amendments',{shift_id:'a',team_id:'t',worker_id:'ben',actual_start:'2026-12-21T13:00:00.000Z',actual_end:'2026-12-22T02:30:00.000Z',reason:'Stayed late'}]]);
  assert.deepEqual(errors,[]);
  console.log('PASS: My Hours has large spaced buttons, readable dates, no cut-off table, and saves the same records as before');
 }finally{await browser.close();server.close()}
