@@ -87,7 +87,7 @@ try{
 
  // Choosing the financial manager and how long to wait for an approval.
  await opener('Weekly emails').tap();await checkLayout();await page.getByLabel("Financial manager's email").fill('fay@example.test');await page.getByLabel('Send on').selectOption('3');
- await page.getByLabel("Guardian's email").fill('gil@example.test');await page.getByLabel('Email every caregiver').check();await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('or on Thursday at 9 AM marked').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Weekly emails'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
+ await page.getByLabel("Guardian's email").fill('gil@example.test');await page.getByLabel('Email every caregiver').check();await page.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText('Weekly emails saved').waitFor();await checkLayout();if(process.env.SHOTS){await page.evaluate(()=>document.querySelectorAll('#hours [role=status]').forEach(n=>n.textContent=''));await page.locator('details.kappy-opener',{hasText:'Weekly emails'}).screenshot({path:process.env.SHOTS+'/finance.png'})}
  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['kappy_billing_settings',{team_id:'t',finance_email:'fay@example.test',guardian_email:'gil@example.test',caregiver_updates:true,wait_days:3}]);
 
  // A Sunday night shift is split at midnight, and Sunday's expenses belong to the week that is ending.
