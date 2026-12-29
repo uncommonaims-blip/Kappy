@@ -1,8 +1,8 @@
-import {mountCalendarBilling} from './calendar-billing.js?v=0.9.31-beta';
-import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.31-beta';
-import {mountPayments} from './payments.js?v=0.9.31-beta';
-import {el,money,hoursText,plural,dayText,opener,totals} from './hours-view.js?v=0.9.31-beta';
-import {mountPayApprovals} from './pay-approvals.js?v=0.9.31-beta';
+import {mountCalendarBilling} from './calendar-billing.js?v=0.9.32-beta';
+import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.32-beta';
+import {mountPayments} from './payments.js?v=0.9.32-beta';
+import {el,money,hoursText,plural,dayText,opener,totals} from './hours-view.js?v=0.9.32-beta';
+import {mountPayApprovals} from './pay-approvals.js?v=0.9.32-beta';
 // Work Records beta. Never trust UI-only permissions: Supabase RLS is authoritative.
 export async function mountWorkRecords(client,host,user,teamId){
  host.replaceChildren();
@@ -20,7 +20,7 @@ export async function mountWorkRecords(client,host,user,teamId){
   for(const [key,label,kind,required] of fields){const i=el('input');i.type=kind;i.required=required;if(kind==='number'){i.min='0';i.step=key==='amount'?'0.01':'0.25';i.inputMode='decimal'}if(kind==='date')i.value=new Date().toISOString().slice(0,10);if(kind==='file'){i.accept='image/jpeg,image/png,image/webp';i.id='kappy-receipt-file'}inputs[key]=add(label,i)}
   const problem=el('p');problem.setAttribute('role','status');
   const b=el('button',saveLabel);b.type='submit';b.className='kappy-primary';f.append(problem,b);
-  f.addEventListener('submit',async e=>{e.preventDefault();b.disabled=true;problem.textContent='';try{await action(Object.fromEntries(Object.entries(inputs).filter(([,i])=>i.type!=='file').map(([k,i])=>[k,i.value])));await mountWorkRecords(client,root,user,teamId)}catch(err){problem.textContent=err.message}finally{b.disabled=false}});
+  f.addEventListener('submit',async e=>{e.preventDefault();b.disabled=true;problem.textContent='';try{await action(Object.fromEntries(Object.entries(inputs).filter(([,i])=>i.type!=='file').map(([k,i])=>[k,i.value])));await mountWorkRecords(client,root,user,teamId)}catch(err){problem.textContent=err.message.replace('An administrator','The Care Steward')}finally{b.disabled=false}});
   card.append(opener(title,f));
  };
  try{
@@ -29,7 +29,7 @@ export async function mountWorkRecords(client,host,user,teamId){
  query(client.from('kappy_work_entries').select('worker_id,category,hours,hourly_rate,work_date,status').eq('team_id',teamId).gte('work_date',weekStart).lt('work_date',end)),
  query(client.from('kappy_expenses').select('id,worker_id,category,amount,spent_on,description,receipt_path').eq('team_id',teamId).gte('spent_on',weekStart).lt('spent_on',end)),
  query(client.rpc('kappy_member_directory',{p_team:teamId})),
- query(client.rpc('kappy_team_roster',{p_team:teamId}))// Only an administrator gets rows here. It also names people who left.
+ query(client.rpc('kappy_team_roster',{p_team:teamId}))// Only the Care Steward gets rows here. It also names people who left.
  ]);
  const members=memberships.map(m=>({...m,display_name:[...directory,...roster].find(d=>d.user_id===m.user_id)?.display_name}));
  const name=id=>id===user.id?'You':members.find(m=>m.user_id===id)?.display_name||'Former member';
