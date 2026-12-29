@@ -4,6 +4,9 @@ import {mountTeamNotifications} from './team-notifications.js?v=0.9.34-beta';
 import { mountWorkRecords } from "./work-records.js?v=0.9.34-beta";
 import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.34-beta";
 import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.34-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.34-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.34-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.34-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -269,20 +272,12 @@ export function mountLiveWorkspace(client, host, user) {
       const wellbeing=section('Recent check-ins',checks,x=>x.observed_on+' · '+(x.mood||'Mood not recorded')+(x.steps==null?'':' · '+x.steps+' steps'));
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityLog=el('div');activityLog.className='kappy-activity-log';
       const activityKey='kappy-custom-activities:'+user.id+':'+teamId;
       let customActivities=[];try{const parsed=JSON.parse(localStorage.getItem(activityKey)||'[]');if(Array.isArray(parsed))customActivities=parsed.filter(x=>x&&typeof x.label==='string'&&typeof x.key==='string').slice(0,12)}catch{}
-      const standardActivities=[
-        {key:'outside',label:'Went outside',emoji:'🌳',symbol:'♧'},
-        {key:'water',label:'Had water',emoji:'💧',symbol:'◉'},
-        {key:'meal',label:'Ate a meal',emoji:'🍽️',symbol:'▤'},
-        {key:'walk',label:'Went for a walk',emoji:'🚶',symbol:'➜'},
-        {key:'nap',label:'Had a nap',emoji:'😴',symbol:'☾'},
-        {key:'medication',label:'Medication',emoji:'💊',symbol:'✚'}
-      ];
       let activityBusy=false;
       const addActivity=el('button','＋ Add a button');addActivity.type='button';addActivity.className='kappy-activity-add';
       const customForm=el('form');customForm.className='kappy-custom-activity';customForm.hidden=true;
@@ -294,38 +289,59 @@ export function mountLiveWorkspace(client, host, user) {
       const currentActivityStyle=()=>{try{return localStorage.getItem(activityPrefKey)==='classic'?'classic':'emoji'}catch{return 'emoji'}};
       function drawActivities(){
         activityGrid.replaceChildren();
-        for(const item of [...standardActivities,...customActivities]){
+        for(const item of [...careItems,...customActivities]){
           const button=el('button');button.type='button';button.className='kappy-activity-button';
           const symbol=el('span',currentActivityStyle()==='classic'?item.symbol:item.emoji);symbol.className=currentActivityStyle()==='classic'?'kappy-classic-symbol':'kappy-emoji-symbol';
           button.append(symbol,el('strong',item.label));
-          button.onclick=async()=>{
-            if(activityBusy)return;
-            if(item.key==='medication'){
-              activityStatus.textContent='Medication records require drug and dose confirmation. Use care notes until medication details are supported.';
-              return;
-            }
-            activityBusy=true;button.disabled=true;activityStatus.textContent='Saving '+item.label+'…';
-            try{
-              const now=new Date().toISOString();
-              await call(client.from('kappy_activity_events').insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,occurred_at:now}));
-              activityStatus.textContent=item.label+' recorded at '+new Date(now).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-              await loadActivityLog();
-            }catch(err){activityStatus.textContent='Not saved. Activity tracking needs beta database setup, or check your connection.'}
-            finally{activityBusy=false;button.disabled=false}
-          };
+          tapOrHold(button,()=>recordTap(item,button),()=>detailsFor(item));
           activityGrid.append(button);
         }
       }
+      const activityTable=()=>client.from('kappy_activity_events');
+      const timeOf=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      const saveActivity=(item,extra)=>call(activityTable().insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,...extra}).select('id').single());
+      async function recordTap(item,button){
+        if(activityBusy)return;
+        activityBusy=true;button.disabled=true;activityStatus.textContent='Saving '+item.label+'…';
+        try{
+          const now=new Date().toISOString(),row=await saveActivity(item,{occurred_at:now});
+          const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row.id);
+          activityStatus.replaceChildren(el('span',item.label+' recorded at '+timeOf(now)),add);
+          await loadActivityLog();
+        }catch{activityStatus.textContent='Not saved. Check your connection and try again.'}
+        finally{activityBusy=false;button.disabled=false}
+      }
+      // Without an id this makes a new record; with one it adds to the tap that was just saved.
+      async function detailsFor(item,id){
+        const recent=item.key==='medication'?await recentMedications():[];
+        openDetails(root,{title:item.label,item:itemFor(item.key),saved:Boolean(id),recent,save:async record=>{
+          if(id){const rows=await call(activityTable().update(record).eq('id',id).select('id'));if(!rows.length)throw Error('Too late to change')}
+          else await saveActivity(item,record);
+          activityStatus.textContent=id?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at);
+          await loadActivityLog();
+        }});
+      }
+      async function recentMedications(){
+        try{
+          const rows=await call(activityTable().select('details').eq('team_id',teamId).eq('activity_key','medication').order('occurred_at',{ascending:false}).limit(40));
+          return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
+        }catch{return []}
+      }
       async function loadActivityLog(){
         try{
-          const events=await call(client.from('kappy_activity_events').select('activity_label,occurred_at').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(20));
+          const events=await call(activityTable().select('activity_key,activity_label,occurred_at,amount,details').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(20));
           activityLog.replaceChildren(el('h4','Recent activity'));
           if(!events.length)activityLog.append(el('p','No activities recorded yet.'));
-          for(const event of events){const line=el('p');line.append(el('strong',event.activity_label),document.createTextNode(' · '+new Date(event.occurred_at).toLocaleString()));activityLog.append(line)}
-        }catch{activityLog.replaceChildren(el('p','Tap & Track is awaiting beta database setup.'))}
+          for(const event of events){const line=el('p'),more=describeDetails(event);line.append(el('strong',event.activity_label),document.createTextNode(' · '+new Date(event.occurred_at).toLocaleString()+(more?' · '+more:'')));activityLog.append(line)}
+        }catch{activityLog.replaceChildren(el('p','Recent activity did not load.'))}
       }
-      activityPanel.append(activityGrid,addActivity,customForm,activityStatus,activityLog);
-      panes.wellbeing.prepend(activityPanel);
+      const seeWeek=el('button','See the week');seeWeek.type='button';seeWeek.className='kappy-see-week';
+      const weekPanel=el('section');weekPanel.className='kappy-week';weekPanel.hidden=true;
+      // The week takes over the screen, so there is only one thing to read at a time.
+      const showWeek=open=>{for(const part of panes.wellbeing.children)if(part!==weekPanel)part.hidden=open;weekPanel.hidden=!open;window.scrollTo?.(0,0)};
+      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>showWeek(false)})};
+      activityPanel.append(activityGrid,activityStatus,seeWeek,addActivity,customForm,activityLog);
+      panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(weekPanel);
       drawActivities();loadActivityLog();
       const wf=el('form');wf.className='kappy-checkin-form';
       const preferenceKey='kappy-checkin-icons:'+user.id;

@@ -18,6 +18,9 @@ jobs:
           node --check live-workspace.js
           node --check calendar-days.js
           node --check schedule-requests.js
+          node --check care-items.js
+          node --check care-details.js
+          node --check care-week.js
       - name: Run prototype tests
         run: |
           npm install --no-save pdf-lib@1.17.1
