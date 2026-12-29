@@ -1,5 +1,5 @@
 // The details card for a Tap & Track button: opened by a long press, or by "Add details" after a tap.
-import {el,pickerValue} from './hours-view.js?v=0.9.33-beta';
+import {el,pickerValue} from './hours-view.js?v=0.9.34-beta';
 
 // Runs onTap for a tap and onHold for a long press, and never both.
 export function tapOrHold(button,onTap,onHold,wait=500){

@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-// Only the date functions are loaded, because the rest of the file needs a browser.
-const source=readFileSync(new URL('../calendar-billing.js',import.meta.url),'utf8');
-const {billingPeriod,billingWeek}=await import('data:text/javascript,'+encodeURIComponent(source.slice(source.indexOf('export function billingPeriod'),source.indexOf('export async function mountCalendarBilling'))));
+import {billingPeriod,billingWeek} from '../supabase/functions/_shared/weekly-statement.js';
 const hours=w=>(Date.parse(w.end)-Date.parse(w.start))/3600000;
 test('a billing week is Monday through Sunday, ending at midnight Eastern',()=>{
  assert.deepEqual(billingWeek('2026-12-27'),{start:'2026-12-21T05:00:00.000Z',end:'2026-12-28T05:00:00.000Z'});

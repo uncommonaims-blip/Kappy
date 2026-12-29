@@ -1,6 +1,6 @@
 // "See the week": one simple chart per Tap & Track item, with anything that needs attention first.
-import {el} from './hours-view.js?v=0.9.33-beta';
-import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.33-beta';
+import {el} from './hours-view.js?v=0.9.34-beta';
+import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.34-beta';
 const NS='http://www.w3.org/2000/svg';
 const marks={
   good:{word:'On track',fill:'#1c8a3c',ink:'#fff',shape:'M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22z',mark:'M7 12.5l3.5 3.5 6.7-7.4'},

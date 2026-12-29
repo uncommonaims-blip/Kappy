@@ -21,3 +21,7 @@ run -f migrations/20261229010000_checks_without_timesheets.sql
 run -f tests/checks.sql
 run -f migrations/20261229030000_care_details_and_ranges.sql
 run -f tests/care-details.sql
+run -f tests/email-stubs.sql -f migrations/20261228210000_email_alerts.sql
+run -f tests/email-alerts.sql
+run -f migrations/20261229020000_weekly_billing_email.sql
+run -f tests/weekly-billing-email.sql
