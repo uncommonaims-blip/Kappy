@@ -1,4 +1,4 @@
-import {el,money,hoursText,dayText,rangeText} from './hours-view.js?v=0.9.25-beta';
+import {el,money,hoursText,dayText,rangeText} from './hours-view.js?v=0.9.26-beta';
 // Lists hour changes and extra work that caregivers entered, for an administrator to approve or decline.
 export async function mountPayApprovals(client,section,teamId,refresh){
  const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
