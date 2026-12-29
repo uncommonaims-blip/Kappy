@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['live-workspace','calendar-days','schedule-requests','shift-offers','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion'])files['/'+f+'.js']='text/javascript';
+for(const f of ['live-workspace','calendar-days','schedule-requests','shift-offers','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -25,12 +25,15 @@ try{
   const db=window.db={kappy_teams:[{id:'t',name:'Test house'}],kappy_calendar_entries:shifts,kappy_messages:[],kappy_members:people.map(([user_id])=>({team_id:'t',user_id,role:'caregiver'}))};
   const from=table=>{
    let rows=[...(db[table]||[])],one=false;const q={};
-   for(const m of ['select','order','limit','is','filter','match','gte','in','neq','update','upsert'])q[m]=()=>q;
+   for(const m of ['select','order','limit','is','filter','match','in','neq'])q[m]=()=>q;
    q.eq=(k,v)=>{rows=rows.filter(r=>!(k in r)||r[k]===v);return q};
    q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};
    q.range=(a,b)=>{rows=rows.slice(a,b+1);return q};q.maybeSingle=()=>{one=true;return q};
-   q.insert=row=>{(db[table]??=[]).push({id:crypto.randomUUID(),created_at:new Date().toISOString(),...row});return q};
-   q.then=(ok,bad)=>Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{count:0,data:one?rows[0]??null:rows}).then(ok,bad);
+   q.gte=(k,v)=>{rows=rows.filter(r=>r[k]>=v);return q};q.single=q.maybeSingle;
+   q.insert=row=>{const saved={id:crypto.randomUUID(),created_at:new Date().toISOString(),...row};(db[table]??=[]).push(saved);rows=[saved];return q};
+   let change=null;q.update=patch=>{change=()=>rows.forEach(r=>Object.assign(r,patch));return q};q.delete=()=>{change=()=>{db[table]=db[table].filter(r=>!rows.includes(r))};return q};
+   q.upsert=row=>{db[table]=(db[table]||[]).filter(r=>!(r.team_id===row.team_id&&r.activity_key===row.activity_key));db[table].push(row);rows=[row];return q};
+   q.then=(ok,bad)=>{change?.();return Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{count:0,data:one?rows[0]??null:rows}).then(ok,bad)};
    return q;
   };
   const {mountLiveWorkspace}=await import('/live-workspace.js');
@@ -75,8 +78,49 @@ try{
  await about.tap();assert.equal(await explain.isVisible(),true);assert.equal(await about.getAttribute('aria-expanded'),'true');await shot('tap-track-info');
  await about.tap();assert.equal(await explain.isVisible(),false,'a second tap hides it again');
  const size=await about.boundingBox();assert.ok(size.width>=44&&size.height>=44,'the info button is easy to tap');
- await page.getByRole('button',{name:'Had water'}).tap();await page.getByText(/Had water recorded at/).waitFor();
+ await page.getByRole('button',{name:'💧 Had water',exact:true}).tap();await page.getByText(/Had water recorded at/).waitFor();
  assert.equal(await page.evaluate(()=>db.kappy_activity_events.length),1,'one tap records one activity');
+
+ // Details: after a tap, or by pressing and holding a button. A hold never records a second plain tap.
+ const last=()=>page.evaluate(()=>db.kappy_activity_events.at(-1)),count=()=>page.evaluate(()=>db.kappy_activity_events.length);
+ const card=page.locator('.kappy-details');await shot('after-tap');
+ await page.getByRole('button',{name:'Add details'}).tap();await shot('water-details');
+ await card.getByRole('button',{name:'2 cups'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await page.getByText('Details added to Had water').waitFor();assert.equal(await count(),1);assert.equal((await last()).amount,2);
+ const press=async name=>{const b=page.getByRole('button',{name,exact:true});await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await card.waitFor();await page.mouse.up()};
+ await press('💊 Medication');assert.equal(await count(),1,'holding saves nothing by itself');
+ await card.getByLabel('Medication and dose').fill('Sample tablet, 10 mg\nSample drops, 2 drops');await shot('medication-details');
+ await card.getByRole('button',{name:'Save',exact:true}).tap();await page.getByText(/Medication recorded at/).waitFor();
+ assert.equal(await count(),2);assert.equal((await last()).details,'Sample tablet, 10 mg\nSample drops, 2 drops');
+ await press('💊 Medication');await card.getByRole('button',{name:'Sample drops, 2 drops'}).tap();
+ assert.equal(await card.getByLabel('Medication and dose').inputValue(),'Sample drops, 2 drops','a recent medication fills in with one tap');
+ await card.getByRole('button',{name:'Cancel'}).tap();assert.equal(await count(),2);
+ await page.getByRole('button',{name:'💊 Medication',exact:true}).tap();await page.waitForFunction(()=>db.kappy_activity_events.length===3);assert.equal((await last()).activity_key,'medication','one tap records the time');
+ await press('💩 BM');await shot('bm-details');await card.getByRole('button',{name:'Normal'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await page.waitForFunction(()=>db.kappy_activity_events.at(-1).details==='Normal');
+
+ // The week: nothing is judged until a range is set, and problems come first.
+ await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});
+  [40,75,110,50,100,120,135].forEach((n,i)=>add('nap',21+i,n));[6,7,5,null,6,4,7].forEach((n,i)=>n&&add('water',21+i,n));[20,25,18,30,10,35,28].forEach((n,i)=>add('walk',21+i,n));
+  for(let d=21;d<28;d++){for(let n=0;n<(d===23?2:3);n++)add('meal',d,null);if(d!==24)add('outside',d,null);add('medication',d,null);if(d%2)add('bm',d,null)}});
+ await page.getByRole('button',{name:'See the week'}).tap();await page.getByRole('heading',{name:'This week'}).waitFor();
+ assert.equal(await about.isVisible(),false,'the week has the screen to itself');
+ await page.getByRole('button',{name:'Previous week'}).tap();await page.getByRole('heading',{name:'Last week'}).waitFor();await page.getByText('Dec 21 to Dec 27').waitFor();
+ await page.locator('.kappy-week-bar').first().waitFor();assert.equal(await page.locator('.kappy-week-card svg').count(),0,'no symbols without ranges');
+ assert.equal(await page.getByText('Set a range').count(),0,'caregivers cannot set ranges');
+ await page.evaluate(()=>{db.role='admin'});await page.getByRole('button',{name:'‹ Tap & Track'}).tap();await page.getByText('Refresh shared records').click();await about.waitFor();
+ await page.getByRole('button',{name:'See the week'}).tap();await page.getByRole('button',{name:'Previous week'}).tap();await page.getByRole('heading',{name:'Last week'}).waitFor();await page.locator('.kappy-week-bar').first().waitFor();await shot('week-no-ranges');
+ const naps=page.getByRole('region',{name:'Naps'});await naps.getByText('Set a range').tap();
+ await naps.getByLabel('Lowest, minutes a day').fill('20');await naps.getByLabel('Highest, minutes a day').fill('60');await naps.getByRole('button',{name:'Save range'}).tap();
+ await naps.getByText('Range: 20 to 60 minutes a day').waitFor();await naps.getByText('Above range on 5 days').waitFor();
+ await page.evaluate(()=>{for(const [activity_key,low,high] of [['water',6,8],['walk',15,40],['meal',3,3],['outside',1,3],['medication',1,1]])db.kappy_care_ranges.push({team_id:'t',activity_key,low,high})});
+ await page.getByRole('button',{name:'Next week'}).tap();await page.getByRole('heading',{name:'This week'}).waitFor();await page.getByRole('button',{name:'Previous week'}).tap();await page.getByRole('button',{name:/Needs attention/}).waitFor();
+ assert.match(await page.locator('.kappy-week-card').first().innerText(),/Naps/);await page.waitForFunction(()=>/On track/.test(document.querySelector('.kappy-week-top').innerText));
+ assert.match(await page.locator('.kappy-week-top').innerText(),/Keep an eye on\s+Water/);
+ await naps.getByRole('button',{name:/^Wednesday/}).tap();await naps.getByText('Wednesday: 110 minutes, far above range').waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
+ if(process.env.SHOTS){await page.mouse.move(0,0);await naps.getByRole('button',{name:/^Wednesday/}).tap();const bar=await page.addStyleTag({content:'html #live-workspace .kappy-live-nav.kappy-live-nav{display:none!important}*{-webkit-tap-highlight-color:transparent}'});await page.waitForTimeout(400);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SHOTS+'/week.png',fullPage:true});await bar.evaluate(n=>n.remove())}
+ await page.getByRole('button',{name:'‹ Tap & Track'}).tap();assert.equal(await about.isVisible(),true);
 
  // The deleted-team notice shows once, on the Team screen only; restoring stays there.
  await page.evaluate(()=>{db.role='admin';db.kappy_teams.unshift({id:'old',name:'Old house'});for(const m of [...db.kappy_members]){m.role='admin';db.kappy_members.push({...m,team_id:'old'})}});
