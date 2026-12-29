@@ -1,4 +1,4 @@
-import {el,money,dayText,timeText,opener} from './hours-view.js?v=0.9.26-beta';
+import {el,money,dayText,timeText,opener} from './hours-view.js?v=0.9.27-beta';
 export async function mountPayments(client,section,user,teamId,weekStart,members,submissions,manager,refresh){
  const box=el('section');box.className='card';box.append(el('h2','Checks this week'));section.append(box);
  const {data:payments,error}=await client.from('kappy_payments').select('id,worker_id,amount,check_number,written_on,delivery_note,received_at').eq('team_id',teamId).eq('week_start',weekStart);
