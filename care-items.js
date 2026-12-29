@@ -9,7 +9,7 @@ export const careItems=[
   {key:'walk',label:'Went for a walk',emoji:'🚶',symbol:'➜',name:'Walks',measure:'amount',one:'minute',many:'minutes',color:'#008a73',tint:'#ddf2ed',ask:'How long?',choices:minutes(5,15,30,45),unit:'minutes'},
   {key:'nap',label:'Had a nap',emoji:'😴',symbol:'☾',name:'Naps',measure:'amount',one:'minute',many:'minutes',color:'#9a3fb5',tint:'#f3e6f7',ask:'How long?',choices:minutes(15,30,60,120),unit:'minutes'},
   {key:'medication',label:'Medication',emoji:'💊',symbol:'✚',name:'Medication',measure:'count',one:'time',many:'times',color:'#3f5fa8',tint:'#e5eaf6',ask:'Which medication, and how much?',list:true},
-  {key:'bms',label:'BMS',emoji:'💩',symbol:'●',name:'BMS',measure:'count',one:'time',many:'times',color:'#8a5a33',tint:'#f3e9e0',ask:'What was it like?',words:['Hard','Normal','Loose','Watery']}
+  {key:'bm',label:'BM',emoji:'💩',symbol:'●',name:'BM',measure:'count',one:'time',many:'times',color:'#8a5a33',tint:'#f3e9e0',ask:'What was it like?',words:['Hard','Normal','Loose','Watery']}
 ];
 export const itemFor=key=>careItems.find(x=>x.key===key);
 const tidy=n=>String(Math.round(n*100)/100);

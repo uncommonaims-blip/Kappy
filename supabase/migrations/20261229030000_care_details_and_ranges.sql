@@ -1,4 +1,4 @@
--- DRAFT: not applied to the live project. Apply this before publishing the app version that uses it.
+-- Apply this before publishing the app version that uses it.
 -- 1. Tap & Track records can carry an amount and a short detail. 2. Each team can set its own ideal ranges.
 begin;
 

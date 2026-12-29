@@ -95,13 +95,13 @@ try{
  assert.equal(await card.getByLabel('Medication and dose').inputValue(),'Sample drops, 2 drops','a recent medication fills in with one tap');
  await card.getByRole('button',{name:'Cancel'}).tap();assert.equal(await count(),2);
  await page.getByRole('button',{name:'💊 Medication',exact:true}).tap();await page.waitForFunction(()=>db.kappy_activity_events.length===3);assert.equal((await last()).activity_key,'medication','one tap records the time');
- await press('💩 BMS');await shot('bms-details');await card.getByRole('button',{name:'Normal'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await press('💩 BM');await shot('bm-details');await card.getByRole('button',{name:'Normal'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
  await page.waitForFunction(()=>db.kappy_activity_events.at(-1).details==='Normal');
 
  // The week: nothing is judged until a range is set, and problems come first.
  await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});
   [40,75,110,50,100,120,135].forEach((n,i)=>add('nap',21+i,n));[6,7,5,null,6,4,7].forEach((n,i)=>n&&add('water',21+i,n));[20,25,18,30,10,35,28].forEach((n,i)=>add('walk',21+i,n));
-  for(let d=21;d<28;d++){for(let n=0;n<(d===23?2:3);n++)add('meal',d,null);if(d!==24)add('outside',d,null);add('medication',d,null);if(d%2)add('bms',d,null)}});
+  for(let d=21;d<28;d++){for(let n=0;n<(d===23?2:3);n++)add('meal',d,null);if(d!==24)add('outside',d,null);add('medication',d,null);if(d%2)add('bm',d,null)}});
  await page.getByRole('button',{name:'See the week'}).tap();await page.getByRole('heading',{name:'This week'}).waitFor();
  assert.equal(await about.isVisible(),false,'the week has the screen to itself');
  await page.getByRole('button',{name:'Previous week'}).tap();await page.getByRole('heading',{name:'Last week'}).waitFor();await page.getByText('Dec 21 to Dec 27').waitFor();
