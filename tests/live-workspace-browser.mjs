@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
-const files={'/styles.css':'text/css'};
+const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
 for(const f of ['live-workspace','calendar-days','schedule-requests','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
@@ -16,7 +16,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch();
 try{
  const page=await browser.newPage({...devices['Pixel 7'],timezoneId:'America/New_York'});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.evaluate(async()=>{
@@ -30,11 +30,16 @@ try{
    q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};
    q.range=(a,b)=>{rows=rows.slice(a,b+1);return q};q.maybeSingle=()=>{one=true;return q};
    q.insert=row=>{(db[table]??=[]).push({id:crypto.randomUUID(),created_at:new Date().toISOString(),...row});return q};
-   q.then=(ok,bad)=>Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{data:one?rows[0]??null:rows}).then(ok,bad);
+   q.then=(ok,bad)=>Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{count:0,data:one?rows[0]??null:rows}).then(ok,bad);
    return q;
   };
   const {mountLiveWorkspace}=await import('/live-workspace.js');
-  mountLiveWorkspace({from,rpc:async()=>({data:people.map(([user_id,display_name])=>({user_id,display_name,role:'caregiver'}))})},document.getElementById('live-workspace'),{id:'me',user_metadata:{kappy_display_name:'Test Me'}});
+  const rpc=async(name,args)=>{
+   if(name==='kappy_deleted_teams')return {data:db.deleted||[]};
+   if(name==='kappy_delete_team'){const until='2027-01-11T17:00:00Z',[gone]=db.kappy_teams.splice(db.kappy_teams.findIndex(t=>t.id===args.p_team),1);db.deleted=[{team_id:gone.id,name:gone.name,deleted_by_name:'Test Me',deleted_at:'2026-12-28T15:00:00Z',restore_until:until,can_restore:true}];return {data:until}}
+   return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
+  };
+  mountLiveWorkspace({from,rpc},document.getElementById('live-workspace'),{id:'me',user_metadata:{kappy_display_name:'Test Me'}});
  });
  await page.getByText('Refresh shared records').waitFor();
  const tab=t=>page.locator(`[data-live-tab="${t}"]`).click();
@@ -60,6 +65,26 @@ try{
  await page.locator('.kappy-chat-bubble',{hasText:'Hello team'}).waitFor({timeout:3000});
  assert.equal(await page.evaluate(()=>db.kappy_messages.length),1,'one tap sends one message');
  assert.ok(await box.evaluate(el=>el===document.activeElement),'message box keeps focus after sending');
+
+ // Tap & Track opens with the buttons; the explanation waits behind the "i".
+ const shot=async name=>{if(process.env.SHOTS){await page.mouse.move(0,0);await page.waitForTimeout(300);await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'})}};
+ await box.blur();await tab('wellbeing');
+ const about=page.getByRole('button',{name:'About Tap & Track'}),explain=page.getByText('Tap what happened.');
+ assert.equal(await explain.isVisible(),false,'the explanation starts hidden');await shot('tap-track');
+ await about.tap();assert.equal(await explain.isVisible(),true);assert.equal(await about.getAttribute('aria-expanded'),'true');await shot('tap-track-info');
+ await about.tap();assert.equal(await explain.isVisible(),false,'a second tap hides it again');
+ const size=await about.boundingBox();assert.ok(size.width>=44&&size.height>=44,'the info button is easy to tap');
+ await page.getByRole('button',{name:'Had water'}).tap();await page.getByText(/Had water recorded at/).waitFor();
+ assert.equal(await page.evaluate(()=>db.kappy_activity_events.length),1,'one tap records one activity');
+
+ // The deleted-team notice shows once, on the Team screen only; restoring stays there.
+ await page.evaluate(()=>{db.role='admin';db.kappy_teams.unshift({id:'old',name:'Old house'});for(const m of [...db.kappy_members]){m.role='admin';db.kappy_members.push({...m,team_id:'old'})}});
+ await tab('wellbeing');await page.getByText('Refresh shared records').click();await page.getByLabel('Active team').selectOption('old');
+ await page.getByText('Delete team…').waitFor({state:'attached'});await tab('people');
+ await page.getByRole('button',{name:'Delete team…'}).click();await page.getByLabel(/Type the team name/).fill('Old house');await page.getByRole('button',{name:'Delete Old house'}).click();
+ const gone=page.locator('.kappy-notice',{hasText:'Old house was deleted.'});await gone.waitFor();
+ await tab('wellbeing');assert.equal(await gone.count(),0,'the notice does not follow you to other screens');
+ await tab('people');assert.equal(await gone.count(),0);assert.ok(await page.getByRole('button',{name:'Restore Old house'}).isVisible(),'the team can still be restored from the Team screen');
  assert.deepEqual(errors,[]);
- console.log('PASS: calendar shows every shift with names and times on the right days; Send works on the first tap');
+ console.log('PASS: calendar shows every shift with names and times on the right days; Send works on the first tap; Tap & Track and the deleted-team notice stay out of the way');
 }finally{await browser.close();server.close()}
