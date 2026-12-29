@@ -7,7 +7,7 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 export async function handle(req,env,makeMailer,send=fetch,makePdf){
  if(req.method!=='POST')return reply({error:'Method not allowed'},405);
  const user=env('KAPPY_GMAIL_ADDRESS')?.trim(),pass=env('KAPPY_GMAIL_APP_PASSWORD')?.replace(/\s/g,''),url=env('SUPABASE_URL'),service=env('SUPABASE_SERVICE_ROLE_KEY');
- if(!user||!pass||!url||!service)return reply({error:'Email is not set up'},503);
+ if(!user||!pass||!url||!service)return reply({error:'Email is not set up',missing:Object.entries({KAPPY_GMAIL_ADDRESS:user,KAPPY_GMAIL_APP_PASSWORD:pass,SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:service}).filter(([,v])=>!v).map(([k])=>k)},503);
  const key=req.headers.get('x-kappy-key');
  if(!key)return reply({error:'Unauthorized'},401);
  const body=await req.json().catch(()=>null),id=body?.id;
