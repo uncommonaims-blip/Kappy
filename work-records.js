@@ -1,8 +1,8 @@
-import {mountCalendarBilling} from './calendar-billing.js?v=0.9.27-beta';
-import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.27-beta';
-import {mountPayments} from './payments.js?v=0.9.27-beta';
-import {el,money,hoursText,plural,dayText,opener,totals} from './hours-view.js?v=0.9.27-beta';
-import {mountPayApprovals} from './pay-approvals.js?v=0.9.27-beta';
+import {mountCalendarBilling} from './calendar-billing.js?v=0.9.29-beta';
+import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.29-beta';
+import {mountPayments} from './payments.js?v=0.9.29-beta';
+import {el,money,hoursText,plural,dayText,opener,totals} from './hours-view.js?v=0.9.29-beta';
+import {mountPayApprovals} from './pay-approvals.js?v=0.9.29-beta';
 // Work Records beta. Never trust UI-only permissions: Supabase RLS is authoritative.
 export async function mountWorkRecords(client,host,user,teamId){
  host.replaceChildren();
@@ -24,14 +24,14 @@ export async function mountWorkRecords(client,host,user,teamId){
   card.append(opener(title,f));
  };
  try{
- const [memberships,entries,expenses,submissions,directory]=await Promise.all([
+ const [memberships,entries,expenses,directory,roster]=await Promise.all([
  query(client.from('kappy_members').select('user_id,role,active').eq('team_id',teamId)),
  query(client.from('kappy_work_entries').select('worker_id,category,hours,hourly_rate,work_date,status').eq('team_id',teamId).gte('work_date',weekStart).lt('work_date',end)),
  query(client.from('kappy_expenses').select('id,worker_id,category,amount,spent_on,description,receipt_path').eq('team_id',teamId).gte('spent_on',weekStart).lt('spent_on',end)),
- query(client.from('kappy_weekly_submissions').select('worker_id').eq('team_id',teamId).eq('week_start',weekStart)),
- query(client.rpc('kappy_member_directory',{p_team:teamId}))
+ query(client.rpc('kappy_member_directory',{p_team:teamId})),
+ query(client.rpc('kappy_team_roster',{p_team:teamId}))// Only an administrator gets rows here. It also names people who left.
  ]);
- const members=memberships.map(m=>({...m,display_name:directory.find(d=>d.user_id===m.user_id)?.display_name}));
+ const members=memberships.map(m=>({...m,display_name:[...directory,...roster].find(d=>d.user_id===m.user_id)?.display_name}));
  const name=id=>id===user.id?'You':members.find(m=>m.user_id===id)?.display_name||'Former member';
  const work=entries.filter(x=>x.status==='approved'),waiting=entries.filter(x=>x.status==='pending'&&x.worker_id===user.id).length;
  const role=members.find(m=>m.user_id===user.id)?.role;
@@ -65,7 +65,7 @@ export async function mountWorkRecords(client,host,user,teamId){
  catch(err){if(receipt_path)await client.storage.from('kappy-receipts').remove([receipt_path]);throw err}
 });
  }
- await mountPayments(client,section,user,teamId,weekStart,members,submissions,manager,()=>mountWorkRecords(client,host,user,teamId));
+ await mountPayments(client,section,user,teamId,weekStart,members,manager,()=>mountWorkRecords(client,host,user,teamId));
  await mountMonthlyStatements(client,section,user,teamId,members,manager);
  const archive=el('section');archive.className='card';archive.append(el('h2','Expenses this week'));
  for(const e of expenses){const line=el('div');line.className='kappy-shift-row';line.append(el('strong',money(e.amount)+', '+e.category),el('p',dayText(e.spent_on)+', '+name(e.worker_id)+(e.description?': '+e.description:'')));

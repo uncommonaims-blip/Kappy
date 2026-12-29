@@ -17,5 +17,7 @@ run -f migrations/20261228170000_shift_approval.sql
 run -f tests/shift-approval.sql
 run -f migrations/20261228190000_team_deletion.sql
 run -f tests/team-deletion.sql
+run -f migrations/20261229010000_checks_without_timesheets.sql
+run -f tests/checks.sql
 run -f migrations/20261228200000_shift_offers.sql
 run -f tests/shift-offers.sql

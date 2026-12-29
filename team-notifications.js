@@ -1,5 +1,5 @@
-import {mountScheduleRequests} from './schedule-requests.js?v=0.9.27-beta';
-import {mountShiftOffers} from './shift-offers.js?v=0.9.27-beta';
+import {mountScheduleRequests} from './schedule-requests.js?v=0.9.29-beta';
+import {mountShiftOffers} from './shift-offers.js?v=0.9.29-beta';
 export async function mountTeamNotifications(client,root,user,teamId,onScheduleChange){
  const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
  const box=el('section');box.className='card';box.append(el('h3','Notifications and schedule approvals'));root.append(box);

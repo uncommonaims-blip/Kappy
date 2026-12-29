@@ -6,6 +6,8 @@ export const plural=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
 // A date such as 2026-12-28 is a whole day, so it is never shifted to another time zone.
 export const dayText=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
 export const timeText=(t,timeZone)=>new Date(t).toLocaleString('en-US',{timeZone,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+// A time as a date and time picker shows it, in the phone's own time zone.
+export const pickerValue=t=>{const d=new Date(t);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};
 // The day is written once when a shift starts and ends on the same one.
 export const rangeText=(start,end,timeZone)=>{
  const a=timeText(start,timeZone),b=timeText(end,timeZone),day=a.slice(0,a.lastIndexOf(','));
