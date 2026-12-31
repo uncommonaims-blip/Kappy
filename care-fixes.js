@@ -1,7 +1,7 @@
 // Correcting, removing and putting back Tap & Track records and check-ins. The database decides who may; this only hides what would be refused.
-import {el,opener} from './hours-view.js?v=0.9.36-beta';
-import {itemFor,describeDetails} from './care-items.js?v=0.9.36-beta';
-import {openCard,cardActions,openDetails,removeButton} from './care-details.js?v=0.9.36-beta';
+import {el,opener} from './hours-view.js?v=0.9.37-beta';
+import {itemFor,describeDetails} from './care-items.js?v=0.9.37-beta';
+import {openCard,cardActions,openDetails,removeButton} from './care-details.js?v=0.9.37-beta';
 const DAY=86400000;
 // What the check-in buttons say, and the word the database keeps.
 export const moods=[['😊','Good','good','sun'],['😐','Okay','okay','minus'],['😟','Not great','low','cloud-rain']];

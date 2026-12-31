@@ -23,6 +23,7 @@ jobs:
           node --check care-week.js
           node --check care-fixes.js
           node --check shift-offers.js
+          node --check call-outs.js
       - name: Run prototype tests
         run: |
           npm install --no-save pdf-lib@1.17.1

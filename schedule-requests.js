@@ -1,4 +1,4 @@
-import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.36-beta';
+import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.37-beta';
 const RANK={yes:0,available:1,free:2,request:3,unavailable:4,no:5,working:6};
 const NOTE={yes:'said yes',available:'said available',free:'nothing else scheduled',request:'has an approved request',unavailable:'marked unavailable',no:'said no',working:'already working'};
 // The whole local days a request covers.
@@ -8,14 +8,15 @@ export function requestDays(request){
  return {first,last,from:new Date(first+'T00:00:00').toISOString(),to:to.toISOString()};
 }
 // Everyone who could take a shift, best fit first, with their answer or what the calendar says about them.
-export function coverOptions(shift,entries,people,requesterId,offers=[]){
+export function coverOptions(shift,entries,people,requesterId,offers=[],callOuts=[]){
  const during=entries.filter(e=>Date.parse(e.starts_at)<Date.parse(shift.ends_at)&&Date.parse(e.ends_at)>Date.parse(shift.starts_at));
  return people.filter(p=>p.user_id!==requesterId&&p.role!=='family').map(p=>{
   const has=kind=>during.some(e=>e.kind===kind&&(kind==='shift'?e.assigned_to:e.created_by)===p.user_id);
   const answer=offers.find(o=>o.shift_id===shift.id&&o.user_id===p.user_id)?.answer;
-  const state=has('shift')?'working':answer==='yes'||answer==='no'?answer:has('unavailable')?'unavailable':has('request')?'request':has('available')?'available':'free';
-  return {id:p.user_id,name:p.display_name,state,asked:!!answer,note:NOTE[state]+(answer==='waiting'&&state!=='working'?', asked':'')};
- }).sort((a,b)=>RANK[a.state]-RANK[b.state]||a.name.localeCompare(b.name));
+  const out=callOuts.some(c=>c.shift_id===shift.id&&c.user_id===p.user_id);
+  const state=has('shift')?'working':out?'no':answer==='yes'||answer==='no'?answer:has('unavailable')?'unavailable':has('request')?'request':has('available')?'available':'free';
+  return {id:p.user_id,name:p.display_name,state,backup:!!p.backup,asked:!!answer,note:(p.backup?'backup, ':'')+(out&&state==='no'?'can\'t make it':NOTE[state])+(answer==='waiting'&&state!=='working'?', asked':'')};
+ }).sort((a,b)=>RANK[a.state]-RANK[b.state]||b.backup-a.backup||a.name.localeCompare(b.name));
 }
 const OPEN_DAYS=14;
 // Pending requests and open shifts for the Care Steward. Approving a request also changes the shifts it affects.
@@ -30,38 +31,49 @@ export async function mountScheduleRequests(client,host,user,teamId,onChange=()=
   .filter(e=>!['shift','request'].includes(e.kind)||e.status==='approved');
  const box=el('section');host.append(box);
  const note=el('p');note.setAttribute('role','status');
- let people=[],offers=[];
+ let people=[],offers=[],callOuts=[],searches=[];
  const load=async()=>{
   try{
-   const now=new Date().toISOString(),soon=pad(now,OPEN_DAYS*24);let requests,upcoming;
-   [people,offers,requests,upcoming]=await Promise.all([
+   const now=new Date().toISOString(),soon=pad(now,OPEN_DAYS*24);let requests,upcoming,members;
+   [people,members,offers,callOuts,searches,requests,upcoming]=await Promise.all([
     q(client.rpc('kappy_member_directory',{p_team:teamId})),
+    q(client.from('kappy_members').select('user_id,backup').eq('team_id',teamId)),
     q(client.from('kappy_shift_offers').select('shift_id,user_id,answer').eq('team_id',teamId)),
+    q(client.from('kappy_call_outs').select('shift_id,user_id,note,undone_at').eq('team_id',teamId).order('created_at',{ascending:false}).limit(200)),
+    q(client.from('kappy_cover_searches').select('shift_id,stage,next_at').eq('team_id',teamId)),
     q(client.from('kappy_calendar_entries').select('id,title,starts_at,ends_at,created_by').eq('team_id',teamId).eq('kind','request').eq('status','pending').order('starts_at')),
     around(now,soon)
    ]);
+   people=people.map(p=>({...p,backup:members.some(m=>m.user_id===p.user_id&&m.backup)}));callOuts=callOuts.filter(c=>!c.undone_at);
    const nearby=await Promise.all(requests.map(r=>{const {from,to}=requestDays(r);return around(from,to)}));
    const open=upcoming.filter(e=>e.kind==='shift'&&!e.assigned_to&&Date.parse(e.starts_at)>Date.now()&&Date.parse(e.starts_at)<Date.parse(soon));
-   box.replaceChildren(el('h4','Pending schedule requests ('+requests.length+')'),note,...requests.map((r,i)=>requestCard(r,nearby[i])));
+   box.replaceChildren(note);
+   // The soonest open shifts come first, because someone has to be found in time.
    if(open.length)box.append(el('h4','Open shifts in the next 2 weeks ('+open.length+')'),...open.map(s=>openCard(s,upcoming)));
+   box.append(el('h4','Pending schedule requests ('+requests.length+')'),...requests.map((r,i)=>requestCard(r,nearby[i])));
   }catch(e){box.replaceChildren(el('h4','Pending schedule requests'),note,button('Try again',load));note.textContent='Requests did not load: '+e.message}
  };
- // One shift: who works it, and a button that asks everyone who could.
- function shiftPicker(row,s,entries,requesterId,extra){
-  const options=coverOptions(s,entries,people,requesterId,offers);
+ const nameOf=id=>people.find(p=>p.user_id===id)?.display_name||'Former member';
+ const clock=t=>{const d=new Date(t);return d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})+(isoDay(d)===isoDay(new Date())?'':' on '+day(isoDay(d)))};
+ // One shift: who works it, and buttons that ask the people who could, backups first. An open shift also shows how Kappy's own search is going.
+ function shiftPicker(row,s,entries,requesterId,extra,isOpen){
+  const options=coverOptions(s,entries,people,requesterId,offers,callOuts);
   const pick=el('select');const add=(value,label,off)=>{const o=el('option',label);o.value=value;o.disabled=!!off;pick.append(o)};
   add('','Choose who works it');
   for(const o of options)add(o.id,o.name+' · '+o.note,o.state==='working');
   for(const [value,label] of extra)add(value,label);
   pick.value=options.find(o=>o.state==='yes')?.id||'';
   const label=el('label',day(isoDay(new Date(s.starts_at)))+' · '+shiftTimes(s));label.append(pick);row.append(label);
+  const search=isOpen&&searches.find(c=>c.shift_id===s.id);
+  if(isOpen){
+   for(const c of callOuts.filter(c=>c.shift_id===s.id))row.append(el('p',nameOf(c.user_id)+' can\'t make it'+(c.note?': '+c.note:'.')));
+   if(search&&!options.some(o=>o.state==='yes'))row.append(el('p',{backups:'Kappy is asking the backups first. Everyone else gets asked at '+clock(search.next_at)+'.',everyone:'Kappy has asked everyone who is free. You will hear by '+clock(search.next_at)+' if nobody can.',alerted:'Nobody has said yes. Choose someone, or call for help.'}[search.stage]));
+  }
   const waiting=options.filter(o=>o.asked&&!['yes','no','working'].includes(o.state)),ask=options.filter(o=>o.id!==user.id&&!o.asked&&['available','free'].includes(o.state));
   if(waiting.length)row.append(el('p','Waiting for '+waiting.map(o=>o.name).join(', ')));
-  if(ask.length){const b=button('Ask '+ask.map(o=>o.name).join(', '),async()=>{
-   b.disabled=true;
-   try{const n=await q(client.rpc('kappy_offer_shift',{p_shift:s.id,p_people:ask.map(o=>o.id)}));note.textContent=n===1?'Asked 1 person.':'Asked '+n+' people.';await load()}
-   catch(e){note.textContent='Not sent: '+e.message;b.disabled=false}
-  });b.className='kappy-ask';row.append(b)}
+  const send=(label,action)=>{const b=button(label,async()=>{b.disabled=true;try{note.textContent=await action();await load()}catch(e){note.textContent='Not sent: '+e.message;b.disabled=false}});b.className='kappy-ask';row.append(b)};
+  if(isOpen&&!search&&ask.length)send(ask.some(o=>o.backup)?'Find someone, backups first':'Find someone',async()=>{await q(client.rpc('kappy_find_cover',{p_shift:s.id}));return 'Kappy is asking now.'});
+  else for(const [who,group] of [['backup ',ask.filter(o=>o.backup)],['',ask.filter(o=>!o.backup)]])if(group.length)send('Ask '+who+group.map(o=>o.name).join(', ')+(search?' now':''),async()=>{const n=await q(client.rpc('kappy_offer_shift',{p_shift:s.id,p_people:group.map(o=>o.id)}));return n===1?'Asked 1 person.':'Asked '+n+' people.'});
   return pick;
  }
  function finish(row,picks,yesLabel,save,declineLabel){
@@ -76,7 +88,7 @@ export async function mountScheduleRequests(client,host,user,teamId,onChange=()=
   row.append(...buttons);return row;
  }
  function requestCard(r,entries){
-  const {first,last,from,to}=requestDays(r),name=people.find(p=>p.user_id===r.created_by)?.display_name||'Former member';
+  const {first,last,from,to}=requestDays(r),name=nameOf(r.created_by);
   const row=el('div');row.className='kappy-request';
   row.append(el('strong',name+' · '+day(first)+(last===first?'':' to '+day(last))),el('p',r.title||'Request'));
   const shifts=entries.filter(e=>e.kind==='shift'&&e.assigned_to===r.created_by&&Date.parse(e.starts_at)>Date.now()&&Date.parse(e.starts_at)<Date.parse(to)&&Date.parse(e.ends_at)>Date.parse(from));
@@ -89,7 +101,7 @@ export async function mountScheduleRequests(client,host,user,teamId,onChange=()=
  }
  function openCard(s,entries){
   const row=el('div');row.className='kappy-request';
-  const pick=shiftPicker(row,s,entries,null,[]);
+  const pick=shiftPicker(row,s,entries,null,[],true);
   return finish(row,[pick],'Assign',async()=>{await q(client.rpc('kappy_assign_open_shift',{p_shift:s.id,p_person:pick.value}));return 'Assigned. The calendar is up to date.'});
  }
  await load();

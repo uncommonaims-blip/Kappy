@@ -491,3 +491,5 @@
 #live-workspace .kappy-activity-status span:has(~ button ~ button){flex-basis:100%}
 #live-workspace .kappy-activity-status button:not(:only-of-type){flex:1}
 #live-workspace .kappy-mood-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+#live-workspace dialog.kappy-member-profile>button{display:block;width:100%;min-height:48px;margin:10px 0 0;border-radius:11px;border:1px solid #7d9c86;background:#fffdf8;color:#174737;font-weight:700}
+#live-workspace dialog.kappy-member-profile>.kappy-title-row{margin-top:18px}

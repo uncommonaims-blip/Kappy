@@ -1,5 +1,6 @@
-import {mountScheduleRequests} from './schedule-requests.js?v=0.9.36-beta';
-import {mountShiftOffers} from './shift-offers.js?v=0.9.36-beta';
+import {mountScheduleRequests} from './schedule-requests.js?v=0.9.37-beta';
+import {mountShiftOffers} from './shift-offers.js?v=0.9.37-beta';
+import {mountCallOuts} from './call-outs.js?v=0.9.37-beta';
 export async function mountTeamNotifications(client,root,user,teamId,onScheduleChange){
  const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
  const box=el('section');box.className='card';box.append(el('h3','Notifications and schedule approvals'));root.append(box);
@@ -12,6 +13,7 @@ export async function mountTeamNotifications(client,root,user,teamId,onScheduleC
  ]);
  const role=members.find(m=>m.user_id===user.id)?.role;const admin=role==='admin';
  await mountShiftOffers(client,box,user,teamId);
+ await mountCallOuts(client,box,user,teamId,onScheduleChange);
  if(admin)await mountScheduleRequests(client,box,user,teamId,onScheduleChange);
  box.append(el('p',notifications.filter(n=>!n.read_at).length+' unread notification(s)'));
  for(const n of notifications){const row=el('p',(n.read_at?'✓ ':'● ')+n.title+' · '+n.body+' · '+new Date(n.created_at).toLocaleString());box.append(row);if(!n.read_at){const b=el('button','Mark read');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fetch(client.from('kappy_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id));row.remove();}catch(e){status.textContent=e.message;b.disabled=false}};row.append(b)}}
