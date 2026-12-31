@@ -1,4 +1,4 @@
--- Checks migrations/20261231080000_call_outs_and_backups.sql. Runs after shift-offers.sql and uses its helpers. Every person here is made up.
+-- Checks migrations/20261231090000_call_outs_and_backups.sql. Runs after shift-offers.sql and uses its helpers. Every person here is made up.
 \set QUIET on
 insert into s.ids(k) values('soon'),('far'),('lone'),('old');
 update public.kappy_members set active=true where team_id=s.id('team');
