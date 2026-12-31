@@ -29,7 +29,7 @@ try{
    q.eq=(k,v)=>{rows=rows.filter(r=>r[k]===v);return q};q.lt=(k,v)=>{rows=rows.filter(r=>Date.parse(r[k])<Date.parse(v));return q};q.gt=(k,v)=>{rows=rows.filter(r=>Date.parse(r[k])>Date.parse(v));return q};
    q.then=(ok,bad)=>Promise.resolve({data:rows}).then(ok,bad);return q};
   window.me=me;window.sent=[];window.changed=0;
-  const rpc=async(name,args)=>{if(name==='kappy_member_directory')return {data:people};sent.push([name,args]);if(window.fail)return {error:Error('That person is already working then')};
+  const rpc=async(name,args)=>{if(name==='kappy_member_directory')return {data:people};if(name==='kappy_over_limits')return {data:(db.over||[]).filter(o=>args.p_shifts.includes(o.shift_id))};sent.push([name,args]);if(window.fail)return {error:Error('That person is already working then')};
    const shift=id=>db.kappy_calendar_entries.find(r=>r.id===id);
    if(name==='kappy_offer_shift'){for(const user_id of args.p_people)db.kappy_shift_offers.push({team_id:'t',shift_id:args.p_shift,user_id,answer:'waiting',shift:shift(args.p_shift)});return {data:args.p_people.length}}
    if(name==='kappy_call_out'){const s=shift(args.p_shift);s.assigned_to=null;db.kappy_call_outs.push({team_id:'t',shift_id:s.id,user_id:window.me,note:args.p_note,undone_at:null,shift:s});db.kappy_cover_searches.push({team_id:'t',shift_id:s.id,stage:'backups',next_at:'2026-12-28T15:30:00Z'});db.kappy_shift_offers.push({team_id:'t',shift_id:s.id,user_id:'cara',answer:'waiting',shift:s});return {data:null}}
@@ -89,9 +89,11 @@ try{
  await page.evaluate(()=>{window.fail=false;window.sent=[]});await page.getByRole('button',{name:"Yes, I can't make it"}).click();
  await status.filter({hasText:'Kappy is looking for someone else'}).waitFor();
  assert.deepEqual(await page.evaluate(()=>sent),[['kappy_call_out',{p_shift:'s4',p_note:'Fever'}]]);assert.equal(await page.evaluate(()=>changed),1,'the calendar reloads');
+ await page.evaluate(()=>{db.over=[{shift_id:'s4',user_id:'dev',reason:'hours'}]});
  await mount('admin','ann',true);const text=await open.innerText();
  assert.match(text,/Ben can't make it: Fever/);assert.match(text,/asking the backups first. Everyone else gets asked at 10:30\sAM/);assert.match(text,/Waiting for Cara/);
- assert.deepEqual(await open.locator('option').allInnerTexts(),['Choose who works it','Cara · backup, nothing else scheduled, asked','Ann · nothing else scheduled','Dev · nothing else scheduled',"Ben · can't make it"]);
+ assert.deepEqual(await open.locator('option').allInnerTexts(),['Choose who works it','Cara · backup, nothing else scheduled, asked','Ann · nothing else scheduled','Dev · over their weekly hours',"Ben · can't make it"]);
+ assert.equal(await open.getByRole('button',{name:/^Ask/}).count(),0,'nobody over a limit is asked');
  await shot('-search.png');
  await mount('caregiver','ben',true);await page.getByRole('button',{name:'I can make it after all'}).click();await status.filter({hasText:'yours again'}).waitFor();
  assert.equal(await page.evaluate(()=>db.kappy_calendar_entries.find(e=>e.id==='s4').assigned_to),'ben');

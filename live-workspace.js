@@ -1,13 +1,14 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.37-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.37-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.37-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.37-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.37-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.37-beta';
-import {careFixes,moods} from './care-fixes.js?v=0.9.37-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.37-beta';
+import {showWorkLimits} from './work-limits.js?v=0.9.38-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.38-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.38-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.38-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.38-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.38-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.38-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.38-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.38-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -392,7 +393,7 @@ export function mountLiveWorkspace(client, host, user) {
       const profile=el('dialog');profile.className='kappy-member-profile';team.append(profile);
       const dmStatus=el('p');dmStatus.setAttribute('role','status');
       async function openDM(m,b){b.disabled=true;dmStatus.textContent='Opening private conversation…';try{const id=await call(client.rpc('kappy_create_conversation',{p_team:teamId,p_title:[user.user_metadata?.kappy_display_name||'Caregiver',m.display_name].sort().join(' / ').slice(0,100),p_users:[m.user_id]}));channel='private:'+id;directName=m.display_name;chatOpen=true;activeTab='messages';if(profile.open)profile.close();await refresh()}catch(e){dmStatus.textContent='Could not open private conversation: '+e.message;if(profile.open)profile.append(dmStatus)}finally{b.disabled=false}}
-      function showProfile(m){profile.replaceChildren();const h=el('h3',m.display_name);profile.append(h,el('p',roleText(m)));const close=el('button','Close');close.type='button';close.onclick=()=>profile.close();if(m.user_id!==user.id){const dm=el('button','Private message');dm.type='button';dm.onclick=()=>openDM(m,dm);profile.append(dm)}if(isAdmin&&m.role!=='family'){const on=backups.has(m.user_id),b=el('button',on?'Make a regular':'Make a backup');b.type='button';b.onclick=()=>setBackup(m,!on,b);profile.append(...titleWithInfo(on?'Backup':'Regular','When someone can\'t make a shift, Kappy asks the backups first and then everyone else who is free.'),b)}if(isAdmin&&m.user_id!==user.id){const remove=el('button','Remove from team');remove.type='button';remove.onclick=()=>removeMember(m,remove);profile.append(remove)}profile.append(close);profile.showModal()}
+      function showProfile(m){profile.replaceChildren();const h=el('h3',m.display_name);profile.append(h,el('p',roleText(m)));const close=el('button','Close');close.type='button';close.onclick=()=>profile.close();if(m.user_id!==user.id){const dm=el('button','Private message');dm.type='button';dm.onclick=()=>openDM(m,dm);profile.append(dm)}if(isAdmin&&m.role!=='family'){const on=backups.has(m.user_id),b=el('button',on?'Make a regular':'Make a backup');b.type='button';b.onclick=()=>setBackup(m,!on,b);profile.append(...titleWithInfo(on?'Backup':'Regular','When someone can\'t make a shift, Kappy asks the backups first and then everyone else who is free.'),b)}if(m.role!=='family'&&(isAdmin||m.user_id===user.id)){const b=el('button','Work limits');b.type='button';b.onclick=()=>showWorkLimits({client,dialog:profile,member:m,mine:m.user_id===user.id,teamId,titleWithInfo});profile.append(b)}if(isAdmin&&m.user_id!==user.id){const remove=el('button','Remove from team');remove.type='button';remove.onclick=()=>removeMember(m,remove);profile.append(remove)}profile.append(close);profile.showModal()}
       async function setBackup(m,yes,b){b.disabled=true;try{await call(client.rpc('kappy_set_backup',{p_team:teamId,p_user:m.user_id,p_backup:yes}));profile.close();await refresh()}catch(e){dmStatus.textContent='Not saved: '+e.message;profile.append(dmStatus);b.disabled=false}}
       async function removeMember(m,b){
         if(!confirm('Remove '+m.display_name+' from the team? They lose access right away and their upcoming shifts become open. Their past hours and pay records are kept.'))return;

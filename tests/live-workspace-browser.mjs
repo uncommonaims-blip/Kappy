@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -39,6 +39,7 @@ try{
   const {mountLiveWorkspace}=await import('/live-workspace.js');
   const rpc=async(name,args)=>{
    if(name==='kappy_pending_requests')return {data:[{user_id:'new',display_name:'Test New',contact:'new@example.test'}]};
+   if(name==='kappy_set_limits'){sent.push(args);db.kappy_work_limits=[{team_id:'t',user_id:args.p_user,max_hours:args.p_hours,max_days:args.p_days,min_rest:args.p_rest}];return {data:null}}
    if(name==='kappy_set_backup'){db.kappy_members.find(m=>m.user_id===args.p_user).backup=args.p_backup;return {data:null}}
    if(name==='kappy_deleted_teams')return {data:db.deleted||[]};
    if(name==='kappy_delete_team'){const until='2027-01-11T17:00:00Z',[gone]=db.kappy_teams.splice(db.kappy_teams.findIndex(t=>t.id===args.p_team),1);db.deleted=[{team_id:gone.id,name:gone.name,deleted_by_name:'Test Me',deleted_at:'2026-12-28T15:00:00Z',restore_until:until,can_restore:true}];return {data:until}}
@@ -194,7 +195,15 @@ await page.getByLabel(/Type the team name/).fill('Old house');await page.getByRo
  await page.getByRole('button',{name:'View profile: Test Day'}).click();await page.getByRole('button',{name:'Make a backup'}).click();
  await page.locator('.kappy-member-row',{hasText:'Test Day'}).filter({hasText:'Backup'}).waitFor();
  await tab('people');await page.getByRole('button',{name:'View profile: Test Day'}).click();if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
- await page.getByRole('button',{name:'Make a regular'}).click();await page.locator('.kappy-member-row',{hasText:'Backup'}).waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Make a regular'}).click();
+ // Work limits: set, saved as typed, and an empty box means no limit.
+ const openLimits=async()=>{await tab('people');await page.getByRole('button',{name:'View profile: Test Night'}).click();await page.getByRole('button',{name:'Work limits'}).click()};
+ await page.evaluate(()=>{window.sent=[]});await openLimits();await page.getByLabel('Most hours a week').fill('40');await page.getByLabel('Hours of rest between shifts').fill('8');
+ if(process.env.SHOT)await page.screenshot({path:process.env.SHOT.replace('.png','-limits.png')});
+ await page.getByRole('button',{name:'Save',exact:true}).click();await page.getByText('Saved.',{exact:true}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>sent),[{p_team:'t',p_user:'night',p_hours:40,p_days:null,p_rest:8}]);
+ await page.getByRole('button',{name:'Close',exact:true}).click();await openLimits();assert.equal(await page.getByLabel('Most hours a week').inputValue(),'40');await page.getByRole('button',{name:'Close',exact:true}).click();
+await page.locator('.kappy-member-row',{hasText:'Backup'}).waitFor({state:'detached'});
  assert.deepEqual(errors,[]);
  console.log('PASS: calendar shows every shift with names and times on the right days; Send works on the first tap; Tap & Track and the deleted-team notice stay out of the way');
 }finally{await browser.close();server.close()}
