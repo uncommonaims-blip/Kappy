@@ -32,3 +32,5 @@ run -f tests/call-outs.sql
 run -f migrations/20261231080000_correct_care_entries.sql
 run -f tests/correct-care-entries.sql
 run -f tests/correct-care-emails.sql
+run -f migrations/20261231140000_caregiver_limits.sql
+run -f tests/caregiver-limits.sql

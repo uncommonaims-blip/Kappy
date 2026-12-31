@@ -500,3 +500,6 @@
 #live-workspace .kappy-mood-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
 #live-workspace dialog.kappy-member-profile>button{display:block;width:100%;min-height:48px;margin:10px 0 0;border-radius:11px;border:1px solid #7d9c86;background:#fffdf8;color:#174737;font-weight:700}
 #live-workspace dialog.kappy-member-profile>.kappy-title-row{margin-top:18px}
+#live-workspace .kappy-limits label{display:block;margin:0 0 14px;font-weight:600}
+#live-workspace .kappy-limits input{display:block;box-sizing:border-box;width:100%;min-height:48px;margin-top:6px;font-size:1rem}
+#live-workspace dialog.kappy-member-profile .kappy-limits button{display:block;width:100%;min-height:48px;margin:0;border-radius:11px;border:1px solid #174737;background:#174737;color:#fff;font-weight:700}
