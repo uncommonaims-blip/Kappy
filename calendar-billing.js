@@ -1,5 +1,5 @@
-import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.36-beta';
-import {billingPeriod,billingWeek,easternDay,weeklyStatement} from './supabase/functions/_shared/weekly-statement.js?v=0.9.36-beta';
+import {el,money,hoursText,dayText,rangeText,spanText,pickerValue,opener,totals} from './hours-view.js?v=0.9.38-beta';
+import {billingPeriod,billingWeek,easternDay,weeklyStatement} from './supabase/functions/_shared/weekly-statement.js?v=0.9.38-beta';
 export async function mountCalendarBilling(client,host,user,teamId,members,manager){
  const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
  const box=el('section');box.className='card';host.append(box);box.append(el('h2',manager?'Weekly statement':'Your shifts'));const status=el('p');status.setAttribute('role','status');box.append(status);

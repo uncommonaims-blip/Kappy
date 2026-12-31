@@ -29,3 +29,5 @@ run -f migrations/20261228200000_shift_offers.sql
 run -f tests/shift-offers.sql
 run -f migrations/20261231090000_call_outs_and_backups.sql
 run -f tests/call-outs.sql
+run -f migrations/20261231140000_caregiver_limits.sql
+run -f tests/caregiver-limits.sql

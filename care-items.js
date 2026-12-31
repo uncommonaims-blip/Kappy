@@ -1,5 +1,5 @@
 // The Tap & Track items: what each button records, and how its week is judged. No browser needed, so it can be tested alone.
-import {isoDay} from './calendar-days.js?v=0.9.36-beta';
+import {isoDay} from './calendar-days.js?v=0.9.38-beta';
 const minutes=(...list)=>list.map(n=>[n<60?n+' min':n/60+(n===60?' hour':' hours'),n]);
 // measure 'count' = how many times a day; otherwise the amounts of the day are added up.
 export const careItems=[
