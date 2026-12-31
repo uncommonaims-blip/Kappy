@@ -1,5 +1,5 @@
 // The details card for a Tap & Track button: opened by a long press, or by "Add details" after a tap.
-import {el,pickerValue} from './hours-view.js?v=0.9.40-beta';
+import {el,pickerValue} from './hours-view.js?v=0.9.43-beta';
 
 // Runs onTap for a tap and onHold for a long press, and never both.
 export function tapOrHold(button,onTap,onHold,wait=500){
@@ -36,7 +36,7 @@ export function cardActions({card,form},label,work){
   return ok;
 }
 
-// save receives {amount,details,occurred_at}; occurred_at is left out when the tap is already saved.
+// save receives {amount,details,occurred_at}, and returns a sentence when it did not save; occurred_at is left out when the tap is already saved.
 // With a record, the card starts from what it says and changes it; note is an extra line above Save.
 export function openDetails(host,{title,item,photos,saved=false,recent=[],record:old=null,note:extra,save}){
   const opened=openCard(host,title),{card,form}=opened;
@@ -79,7 +79,7 @@ export function openDetails(host,{title,item,photos,saved=false,recent=[],record
     const record={amount,details:text||null};
     // An untouched time keeps its seconds, so saving other changes never moves the record.
     if(when)record.occurred_at=when.value!==shown?new Date(when.value).toISOString():old?old.occurred_at:new Date().toISOString();
-    await save(record);
+    return save(record);
   });
   return card;
 }

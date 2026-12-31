@@ -1,4 +1,4 @@
-import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.40-beta';
+import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.43-beta';
 const RANK={yes:0,available:1,free:2,limit:3,request:4,unavailable:5,no:6,working:7};
 const LIMIT={hours:'over their weekly hours',days:'over their weekly days',rest:'not enough rest'};
 const NOTE={yes:'said yes',available:'said available',free:'nothing else scheduled',request:'has an approved request',unavailable:'marked unavailable',no:'said no',working:'already working'};

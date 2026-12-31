@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const types={'/styles.css':'text/css'};
-for(const f of ['hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals'])types['/'+f+'.js']='text/javascript';
+for(const f of ['hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','care-details','clock'])types['/'+f+'.js']='text/javascript';
 types['/supabase/functions/_shared/weekly-statement.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
@@ -24,7 +24,7 @@ try{
   const people=[['ann','Ann','admin'],['ben','Ben','caregiver'],['cara','Cara','caregiver']].map(([user_id,display_name,role])=>({team_id:'t',user_id,display_name,role,active:true}));
   const db=window.db={kappy_members:people,...data};window.calls=[];
   const from=table=>{let rows=db[table]??=[],one=false;const q={};
-   for(const m of ['select','order'])q[m]=()=>q;
+   for(const m of ['select','order','limit'])q[m]=()=>q;
    q.eq=(k,v)=>{rows=rows.filter(r=>!(k in r)||r[k]===v);return q};q.neq=(k,v)=>{rows=rows.filter(r=>r[k]!==v);return q};q.is=(k,v)=>{rows=rows.filter(r=>(r[k]??null)===v);return q};
    q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};q.gte=(k,v)=>{rows=rows.filter(r=>r[k]>=v);return q};
    q.maybeSingle=()=>{one=true;return q};q.insert=q.upsert=row=>{calls.push([table,row]);db[table].push(row);return q};
@@ -118,6 +118,13 @@ try{
  await page.getByLabel('I finished').fill('2026-12-30T07:00');await send.tap();await page.getByText('once you have finished').waitFor();assert.equal(await page.evaluate(()=>calls.length),0);
  await page.getByLabel('I finished').fill('2026-12-21T21:30');await send.tap();await page.getByText('Sent for approval').waitFor();
  assert.deepEqual(await page.evaluate(()=>calls),[['kappy_shift_amendments',{shift_id:'a',team_id:'t',worker_id:'ben',actual_start:'2026-12-21T13:00:00.000Z',actual_end:'2026-12-22T02:30:00.000Z',reason:'Stayed late'}]]);
+ // Clock times show next to the shift and fill in the form, but only a sent and approved change affects pay.
+ const clocked={kappy_calendar_entries:[shift('a','ben','2026-12-21T13:00:00.000Z','2026-12-22T01:00:00.000Z')],kappy_clock_entries:[{id:'k',team_id:'t',user_id:'ben',started_at:'2026-12-21T13:05:00.000Z',ended_at:'2026-12-22T01:30:00.000Z',created_at:'2026-12-21T13:05:00.000Z'}],kappy_billing_rates:[{user_id:'ben',rate:25}]};
+ await mount('ben',clocked);await page.getByText('Clocked: Mon, Dec 21, 8:05 AM to 8:30 PM').waitFor();await opener('Report different hours').tap();assert.equal(await page.getByLabel('I finished').inputValue(),'2026-12-21T20:30');assert.equal(await page.getByLabel('What changed?').inputValue(),'Clock times');await checkLayout();
+ await opener('See and fix clock times').tap();await page.getByText('12.42 hours').waitFor();await checkLayout();await shot('clock-times-ben');
+ await mount('ann',clocked);assert.match(await text(),/12\.00\s+\$300\.00/,'pay follows the schedule');
+ await mount('ann',{...clocked,kappy_shift_amendments:[{shift_id:'a',worker_id:'ben',team_id:'t',status:'pending',actual_start:'2026-12-21T13:05:00.000Z',actual_end:'2026-12-22T01:30:00.000Z',reason:'Clock times',shift:{starts_at:'2026-12-21T13:00:00.000Z',ends_at:'2026-12-22T01:00:00.000Z'}}]});
+ await page.getByText('Clocked: Mon, Dec 21, 8:05 AM to 8:30 PM (12.42 hours)').waitFor();await checkLayout();await shot('clock-approve');
  assert.deepEqual(errors,[]);
  console.log('PASS: My Hours has large spaced buttons, readable dates, no cut-off table, and saves the same records as before');
 }finally{await browser.close();server.close()}

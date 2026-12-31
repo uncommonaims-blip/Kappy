@@ -1,15 +1,16 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {showWorkLimits} from './work-limits.js?v=0.9.40-beta';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.40-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.40-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.40-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.40-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.40-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.40-beta';
-import {careFixes,moods} from './care-fixes.js?v=0.9.40-beta';
-import {mealPhotos} from './meal-photos.js?v=0.9.40-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.40-beta';
+import {showWorkLimits} from './work-limits.js?v=0.9.43-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.43-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.43-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.43-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.43-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.43-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.43-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.43-beta';
+import {mealPhotos} from './meal-photos.js?v=0.9.43-beta';
+import {teamClock} from './clock.js?v=0.9.43-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.43-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -66,7 +67,7 @@ export function mountLiveWorkspace(client, host, user) {
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
       // One-time notices belong to the screen they appeared on, so they go away when you move on.
-      function openTab(id){activeTab=id;for(const n of root.querySelectorAll('.kappy-notice'))n.remove();if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()}
+      function openTab(id){activeTab=id;for(const n of root.querySelectorAll('.kappy-notice'))n.remove();if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();if(id==='home')document.dispatchEvent(new Event('kappy-clock'));activate()}
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
       if(host.dataset.initialTab){activeTab=host.dataset.initialTab;delete host.dataset.initialTab}activate();
       // Four clear entry points, with the existing live screens one tap away.
@@ -89,6 +90,7 @@ export function mountLiveWorkspace(client, host, user) {
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
       const participants=await call(client.rpc('kappy_member_directory',{p_team:teamId}));
+      const clock=teamClock({client,host:root,teamId,userId:user.id,people:participants});home.querySelector('.kappy-home-intro').before(clock.box);await clock.load();
       // Single-surface calendar: tap for details, hold to choose a range, then tap an action.
       const calendarPane=panes.calendar;
       const monthCard=el('section');monthCard.className='care-month-card kappy-compact-calendar';
@@ -269,7 +271,7 @@ export function mountLiveWorkspace(client, host, user) {
       }else{chatConnection.textContent='Refresh to see new messages'}
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. For a meal, you can take a photo before eating and another after, so the team can see how much was eaten. Only the care team can see them. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. For a meal, you can take a photo before eating and another after, so the team can see how much was eaten. Only the care team can see them. If you are not clocked in, Kappy asks first, and you can still record it, marked “Off shift”. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityKey='kappy-custom-activities:'+user.id+':'+teamId;
@@ -295,16 +297,17 @@ export function mountLiveWorkspace(client, host, user) {
       }
       const activityTable=()=>client.from('kappy_activity_events');
       const timeOf=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-      const saveActivity=(item,extra)=>call(activityTable().insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,...extra}).select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details').single());
+      const saveActivity=(item,extra)=>call(activityTable().insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,...extra}).select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,off_shift').single());
       async function recordTap(item,button){
         if(activityBusy)return;
-        activityBusy=true;button.disabled=true;activityStatus.textContent='Saving '+item.label+'…';
+        activityBusy=true;button.disabled=true;const now=new Date().toISOString();
         try{
-          const now=new Date().toISOString(),row=await saveActivity(item,{occurred_at:now});
+          if(!await mayRecord()){activityStatus.textContent=item.label+' not recorded';return}
+          activityStatus.textContent='Saving '+item.label+'…';const row=await saveActivity(item,{occurred_at:now});
           const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row);
           const say=sayIn(activityStatus),undo=()=>fixes.undoButton(say,row,reloadCare);
           const camera=item.key==='meal'?[photos.quickButton(row,'before','📷 Photo before eating',async()=>{say('Photo saved with the meal',undo(),add);await reloadCare()},text=>say(text,...camera,undo(),add))]:[];
-          say(item.label+' recorded at '+timeOf(now),...camera,undo(),add);
+          say(item.label+' recorded at '+timeOf(now)+offShift(row),...camera,undo(),add);
           await reloadCare();
         }catch{activityStatus.textContent='Not saved. Check your connection and try again.'}
         finally{activityBusy=false;button.disabled=false}
@@ -316,11 +319,11 @@ export function mountLiveWorkspace(client, host, user) {
         openDetails(root,{title:item.label,item:itemFor(item.key),photos:pictures,saved:Boolean(tap),recent,save:async record=>{
           // When only a photo fails, trying again must not record the meal twice.
           if(!saved){
-            if(!tap)saved=await saveActivity(item,record);
+            if(!tap){if(!await mayRecord(record.occurred_at))return 'Not saved yet.';saved=await saveActivity(item,record)}
             else{if(record.amount!==null||record.details){const rows=await call(activityTable().update(record).eq('id',tap.id).select('id'));if(!rows.length)throw Error('Too late to change')}saved=tap}
           }
           await pictures?.save(saved);
-          activityStatus.textContent=tap?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at);
+          activityStatus.textContent=tap?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at)+offShift(saved);
           await reloadCare();
         }});
       }
@@ -330,6 +333,7 @@ export function mountLiveWorkspace(client, host, user) {
           return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
         }catch{return []}
       }
+      const {mayRecord}=clock,offShift=row=>row.off_shift?', off shift':'';
       const photos=mealPhotos({client,host:root,teamId,userId:user.id}),meals=photos.openMeals(()=>{activityStatus.textContent='Photo saved with the meal';return reloadCare()});
       const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications,photos}),entries=fixes.entryList(meals.load);
       const reloadCare=()=>Promise.all([entries.load(),meals.load()]);
@@ -374,7 +378,7 @@ export function mountLiveWorkspace(client, host, user) {
       const more=el('details');more.className='kappy-checkin-more';more.append(el('summary','Add details (optional)'),dateLabel,stepsLabel);wf.append(more);
       const save=el('button','Save check-in');save.type='submit';save.className='kappy-checkin-save';const checkStatus=el('p');checkStatus.setAttribute('role','status');checkStatus.className='kappy-activity-status';wf.append(save,checkStatus);
       weekPanel.before(wf);
-      wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;const say=sayIn(checkStatus);try{const row=await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}).select('id,author_id,observed_on,steps,mood,created_at').single());chosenMood='';steps.value='';renderMood();say('Check-in saved',fixes.undoButton(say,row,entries.load));await entries.load()}catch{say('Not saved. Check your connection and try again.')}finally{save.disabled=false}});
+      wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;const say=sayIn(checkStatus);try{if(!await mayRecord()){say('Check-in not saved');return}const row=await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}).select('id,author_id,observed_on,steps,mood,created_at,off_shift').single());chosenMood='';steps.value='';renderMood();say('Check-in saved'+offShift(row),fixes.undoButton(say,row,entries.load));await entries.load()}catch{say('Not saved. Check your connection and try again.')}finally{save.disabled=false}});
       await mountTeamNotifications(client,panes.calendar,user,teamId,()=>calendarReload());
       const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const backups=new Set((await call(client.from('kappy_members').select('user_id,backup').eq('team_id',teamId))).filter(m=>m.backup).map(m=>m.user_id));const roleName=r=>({admin:'Care Steward',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
       const isAdmin=memberData.some(m=>m.user_id===user.id&&m.role==='admin');

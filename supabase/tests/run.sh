@@ -36,3 +36,5 @@ run -f migrations/20261231140000_caregiver_limits.sql
 run -f tests/caregiver-limits.sql
 run -f migrations/20261231180000_meal_photos.sql
 run -f tests/meal-photos.sql
+run -f migrations/20261231200000_clock_in.sql
+run -f tests/clock-in.sql

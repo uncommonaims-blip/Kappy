@@ -527,3 +527,20 @@
 #live-workspace .kappy-open-meal button{min-height:52px;padding:10px 14px;border:0;border-radius:14px;background:#174737;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 /* With three choices, the camera gets its own line */
 #live-workspace .kappy-activity-status button:first-of-type:has(~ button ~ button){flex-basis:100%}
+/* The clock at the top of Home. */
+#live-workspace .kappy-clock{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin:0 0 12px;padding:14px 14px 14px 18px;border:1.5px solid #dbe8dc;border-radius:20px;background:#fff}
+#live-workspace .kappy-clock.kappy-on-clock{border-color:#1c7a38;background:#e6f3e8}
+#live-workspace .kappy-clock-words{display:grid;gap:2px;color:#1f342b;font-size:15px;overflow-wrap:anywhere}
+#live-workspace .kappy-clock-words strong{font-size:18px;color:#174737}
+#live-workspace .kappy-clock-button{min-height:54px;padding:10px 20px;border:0;border-radius:15px;background:#174737;color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-clock-status{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;color:#284a35;font-size:15px;font-weight:650}
+#live-workspace .kappy-clock-status:empty{display:none}
+#live-workspace .kappy-clock-status span{flex:1 1 150px}
+#live-workspace .kappy-clock-status button{min-height:46px;padding:8px 14px;border:1.5px solid #7d9c86;border-radius:13px;background:#fff;color:#174737;font-size:15px;font-weight:700;cursor:pointer}
+/* Entries by someone who was not on shift, and the question before saving one. */
+#live-workspace .kappy-entry-words .kappy-off-shift{align-self:flex-start;margin-top:3px;padding:2px 9px;border-radius:999px;background:#fff0cf;color:#6b4700;font-weight:700}
+#live-workspace .kappy-off-shift-card p{margin:0;font-size:17px;line-height:1.45}
+#live-workspace .kappy-off-shift-card .kappy-off-shift-note{font-size:15px;color:#4b6656}
+#live-workspace .kappy-off-shift-card form>button.kappy-cancel{min-height:54px;border-radius:14px;font-size:17px;font-weight:700}
+#live-workspace .kappy-clock-status span:has(~ button ~ button){flex-basis:100%}
+#live-workspace .kappy-clock-status button:not(:only-of-type){flex:1}
