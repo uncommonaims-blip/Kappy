@@ -1,15 +1,16 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {showWorkLimits} from './work-limits.js?v=0.9.40-beta';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.40-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.40-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.40-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.40-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.40-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.40-beta';
-import {careFixes,moods} from './care-fixes.js?v=0.9.40-beta';
-import {mealPhotos} from './meal-photos.js?v=0.9.40-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.40-beta';
+import {showWorkLimits} from './work-limits.js?v=0.9.42-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.42-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.42-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.42-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.42-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.42-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.42-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.42-beta';
+import {mealPhotos} from './meal-photos.js?v=0.9.42-beta';
+import {mountFoodMonth} from './food-month.js?v=0.9.42-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.42-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -339,7 +340,9 @@ export function mountLiveWorkspace(client, host, user) {
       // The week takes over the screen, so there is only one thing to read at a time.
       const showWeek=open=>{for(const part of panes.wellbeing.children)if(part!==weekPanel)part.hidden=open;weekPanel.hidden=!open;window.scrollTo?.(0,0)};
       seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>{showWeek(false);reloadCare()}})};
-      meals.load();activityPanel.append(meals.box,activityGrid,activityStatus,seeWeek,entries.box,addActivity,customForm);
+      const seeFood=el('button','Food by month');seeFood.type='button';seeFood.className='kappy-see-food';
+      seeFood.onclick=()=>{showWeek(true);mountFoodMonth({client,host:weekPanel,teamId,steward:participants.some(m=>m.user_id===user.id&&m.role==='admin'),titleWithInfo,onBack:()=>{showWeek(false);reloadCare()}})};
+      meals.load();activityPanel.append(meals.box,activityGrid,activityStatus,seeWeek,seeFood,entries.box,addActivity,customForm);
       panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(weekPanel);
       drawActivities();
       const wf=el('form');wf.className='kappy-checkin-form';

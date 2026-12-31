@@ -1,9 +1,9 @@
 // The list of Tap & Track records and check-ins: tap one to correct it, the red X removes it, Restore brings it back.
 // The database decides who may; this only hides what would be refused.
-import {el,opener} from './hours-view.js?v=0.9.40-beta';
-import {isoDay} from './calendar-days.js?v=0.9.40-beta';
-import {itemFor,describeDetails} from './care-items.js?v=0.9.40-beta';
-import {openCard,cardActions,openDetails} from './care-details.js?v=0.9.40-beta';
+import {el,opener} from './hours-view.js?v=0.9.42-beta';
+import {isoDay} from './calendar-days.js?v=0.9.42-beta';
+import {itemFor,describeDetails} from './care-items.js?v=0.9.42-beta';
+import {openCard,cardActions,openDetails} from './care-details.js?v=0.9.42-beta';
 const DAY=86400000,PAGE=30;
 // What the check-in buttons say, and the word the database keeps.
 export const moods=[['😊','Good','good','sun'],['😐','Okay','okay','minus'],['😟','Not great','low','cloud-rain']];

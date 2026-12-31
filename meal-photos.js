@@ -1,6 +1,6 @@
 // Photos of a meal, before and after eating. They live in a private store; only the care team can open them, through links that expire.
-import {el} from './hours-view.js?v=0.9.40-beta';
-import {openCard} from './care-details.js?v=0.9.40-beta';
+import {el} from './hours-view.js?v=0.9.42-beta';
+import {openCard} from './care-details.js?v=0.9.42-beta';
 const BUCKET='kappy-meal-photos',HOUR=36e5,places=[['before','Before eating'],['after','After eating']];
 const columnOf=when=>'photo_'+when;
 const clock=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});

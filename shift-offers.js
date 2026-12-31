@@ -1,4 +1,4 @@
-import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.40-beta';
+import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.42-beta';
 // Shifts the Care Steward asked this person about, with a yes or no. Saying yes does not assign the shift.
 export async function mountShiftOffers(client,host,user,teamId){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};

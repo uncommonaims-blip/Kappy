@@ -36,3 +36,5 @@ run -f migrations/20261231140000_caregiver_limits.sql
 run -f tests/caregiver-limits.sql
 run -f migrations/20261231180000_meal_photos.sql
 run -f tests/meal-photos.sql
+run -f migrations/20270101090000_food_month_reports.sql
+run -f tests/food-months.sql
