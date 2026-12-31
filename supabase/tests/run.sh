@@ -27,3 +27,6 @@ run -f migrations/20261229020000_weekly_billing_email.sql
 run -f tests/weekly-billing-email.sql
 run -f migrations/20261228200000_shift_offers.sql
 run -f tests/shift-offers.sql
+run -f migrations/20261231080000_correct_care_entries.sql
+run -f tests/correct-care-entries.sql
+run -f tests/correct-care-emails.sql

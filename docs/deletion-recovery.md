@@ -1,6 +1,6 @@
 # Deletion and recovery
 
-Status: approved by project owner on December 5, 2026. Team deletion and the 14-day restore are built (`20261228190000_team_deletion.sql`); message and conversation deletion and permanent purge are not.
+Status: approved by project owner on December 5, 2026. Team deletion and the 14-day restore are built (`20261228190000_team_deletion.sql`); so are correcting, removing and restoring Tap & Track records and check-ins (`20261231080000_correct_care_entries.sql`): people for their own entries for 7 days, the Care Steward for any entry, with every change kept in a private history. Message and conversation deletion and permanent purge are not built.
 
 - Only an administrator of the affected team may initiate team deletion. Confirm team name and consequences; leaving is separate.
 - Soft-delete teams atomically, deny ordinary access to archived teams and associated records, and preserve relationships for restoration.
