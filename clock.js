@@ -1,7 +1,7 @@
 // The team's clock: one person is on it at a time, and care entries belong to that person.
 // The database keeps the rules and marks entries made off shift; this shows the clock and asks the questions.
-import {el,timeText,rangeText,hoursText,pickerValue,opener} from './hours-view.js?v=0.9.41-beta';
-import {openCard,cardActions} from './care-details.js?v=0.9.41-beta';
+import {el,timeText,rangeText,hoursText,pickerValue,opener} from './hours-view.js?v=0.9.43-beta';
+import {openCard,cardActions} from './care-details.js?v=0.9.43-beta';
 const HOUR=36e5,DAY=24*HOUR,answered=new Map(),COLUMNS='id,user_id,started_at,ended_at,corrected_at,created_at';
 const sentence=err=>err?.code==='P0001'?err.message+'.':'Not saved. Check your connection and try again.';
 const clockTime=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});

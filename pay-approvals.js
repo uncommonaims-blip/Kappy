@@ -1,5 +1,5 @@
-import {el,money,hoursText,dayText,rangeText} from './hours-view.js?v=0.9.41-beta';
-import {clockedDuring} from './clock.js?v=0.9.41-beta';
+import {el,money,hoursText,dayText,rangeText} from './hours-view.js?v=0.9.43-beta';
+import {clockedDuring} from './clock.js?v=0.9.43-beta';
 // Lists hour changes and extra work that caregivers entered, for the Care Steward to approve or decline.
 export async function mountPayApprovals(client,section,teamId,refresh){
  const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
