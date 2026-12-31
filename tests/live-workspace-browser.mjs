@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','care-shift','food-month'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','food-month'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -30,7 +30,7 @@ try{
    q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};
    q.range=(a,b)=>{rows=rows.slice(a,b+1);return q};q.maybeSingle=()=>{one=true;return q};
    q.gte=(k,v)=>{rows=rows.filter(r=>r[k]>=v);return q};q.single=q.maybeSingle;
-   q.insert=row=>{const saved={id:crypto.randomUUID(),created_at:new Date().toISOString(),...(['kappy_activity_events','kappy_wellbeing'].includes(table)?{off_shift:Boolean(window.offShift)}:{}),...row};(db[table]??=[]).push(saved);rows=[saved];return q};
+   q.insert=row=>{const saved={id:crypto.randomUUID(),created_at:new Date().toISOString(),...row};(db[table]??=[]).push(saved);rows=[saved];return q};
    let change=null;q.update=patch=>{change=()=>rows.forEach(r=>Object.assign(r,patch));return q};q.delete=()=>{change=()=>{db[table]=db[table].filter(r=>!rows.includes(r))};return q};
    q.upsert=row=>{db[table]=(db[table]||[]).filter(r=>!(r.team_id===row.team_id&&r.activity_key===row.activity_key));db[table].push(row);rows=[row];return q};
    q.then=(ok,bad)=>{change?.();return Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{count:0,data:one?rows[0]??null:rows}).then(ok,bad)};
@@ -56,7 +56,6 @@ try{
    }
    if(name==='kappy_set_photo_clearing'){db.clearing=args.p_on;return {data:null}}
    if(name==='kappy_set_meal_photo'){if(window.refuse)return {error:{code:'P0001',message:'This meal is no longer here'}};db.kappy_activity_events.find(r=>r.id===args.p_id)['photo_'+args.p_when]=args.p_path;return {data:null}}
-   if(name==='kappy_on_shift'){(window.asked??=[]).push(args.p_at);return window.shiftDown?{error:Error('offline')}:{data:!window.offShift}}
    if(name==='kappy_care_changes')return {data:log};
    return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
   };
@@ -188,23 +187,6 @@ try{
  await entry('Half').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'Remove photo: Before eating'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await card.waitFor({state:'detached'});assert.equal((await last()).photo_before,null);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  await page.evaluate(()=>{db.kappy_activity_events=[]});await list.getByText('See and fix entries').tap();
-
- // Off shift: Kappy asks before saving, "Record anyway" saves and marks it, and the question waits an hour before it returns.
- await page.evaluate(()=>{window.offShift=true;db.kappy_wellbeing=[]});const water=page.getByRole('button',{name:'💧 Had water',exact:true}),anyway=card.getByRole('button',{name:'Record anyway'});
- await water.tap();await card.getByRole('heading',{name:'You’re not on shift right now'}).waitFor();assert.equal(await count(),0,'nothing is saved before the answer');await shot('off-shift-ask');
- await card.getByRole('button',{name:'Cancel'}).tap();await bar.getByText('Had water not recorded').waitFor();assert.equal(await count(),0);
- await press('💧 Had water');await card.getByRole('button',{name:'1 cup',exact:true}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await anyway.waitFor();
- assert.ok((await page.evaluate(()=>asked.at(-1))).startsWith('2026-12-28T15:00'),'the time of the care is checked too');
- await card.last().getByRole('button',{name:'Cancel'}).tap();await card.getByText('Not saved yet.').waitFor();assert.equal(await count(),0,'the details stay open and unsaved');
- await card.getByRole('button',{name:'Save',exact:true}).tap();await anyway.tap();await bar.getByText(/Had water recorded at 10:00\sAM, off shift/).waitFor();assert.deepEqual([await count(),(await last()).amount],[1,1]);
- await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===2);assert.equal(await card.count(),0,'not asked again right away');
- await page.clock.setFixedTime(new Date('2026-12-28T16:01:00Z'));await page.getByRole('button',{name:'😊 Good'}).tap();await page.getByRole('button',{name:'Save check-in'}).tap();await anyway.tap();await page.getByText('Check-in saved, off shift').waitFor();
- await list.getByText('See and fix entries').tap();await entry('Check-in').getByText('Off shift').waitFor();assert.equal(await list.getByText('Off shift').count(),3);await page.evaluate(()=>document.querySelector('.kappy-activity-panel>.kappy-opener').scrollIntoView());await shot('off-shift-entries');
- // Fixing an entry needs no shift, and a failed check never blocks a record.
- await page.clock.setFixedTime(new Date('2026-12-28T17:02:00Z'));await entry('1 cup').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'2 cups'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await entry('2 cups').waitFor();
- await page.evaluate(()=>{window.shiftDown=true});await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===3);assert.equal(await card.count(),0);
- await page.evaluate(()=>{window.offShift=window.shiftDown=false});await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===4);assert.equal((await last()).off_shift,false);
- await page.evaluate(()=>{db.kappy_activity_events=[];db.kappy_wellbeing=[]});await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));await list.getByText('See and fix entries').tap();
 
  // The week: nothing is judged until a range is set, and problems come first.
  await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});

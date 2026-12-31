@@ -61,7 +61,7 @@ export function careFixes({client,host,teamId,userId,people,recentMedications,ph
     const line=el('div'),fix=!e.removed&&canFix(e),words=el(fix?'button':'div'),title=el('strong',nameOf(e)),problem=el('p');
     line.className='kappy-entry';line.dataset.entry=e.id;words.className='kappy-entry-words';problem.className='kappy-entry-problem';problem.setAttribute('role','status');
     const info=[isCheck(e)?'':clock(e.occurred_at),moreOf(e)].filter(Boolean).join(' · ');
-    words.append(title,el('span',info+(e.corrected_at&&!e.removed?' (corrected)':'')));if(e.off_shift){const mark=el('small','Off shift');mark.className='kappy-off-shift';words.append(mark)}line.append(words);
+    words.append(title,el('span',info+(e.corrected_at&&!e.removed?' (corrected)':'')));line.append(words);
     const act=(text,label,className,work)=>{
       const b=el('button',text);b.type='button';b.className=className;b.setAttribute('aria-label',label+' '+nameOf(e)+', '+whenOf(e));
       b.onclick=async()=>{b.disabled=true;problem.textContent='';try{await work();await after()}catch(err){problem.textContent=problemOf(err);b.disabled=false}};line.append(b);
@@ -85,8 +85,8 @@ export function careFixes({client,host,teamId,userId,people,recentMedications,ph
       if(!list.children.length)list.append(el('p','Loading…'));
       try{
         const [taps,checks,log]=await Promise.all([
-          call(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,off_shift,photo_before,photo_after').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(size)),
-          call(client.from('kappy_wellbeing').select('id,author_id,observed_on,steps,mood,created_at,corrected_at,off_shift').eq('team_id',teamId).order('observed_on',{ascending:false}).order('created_at',{ascending:false}).limit(size)),
+          call(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,photo_before,photo_after').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(size)),
+          call(client.from('kappy_wellbeing').select('id,author_id,observed_on,steps,mood,created_at,corrected_at').eq('team_id',teamId).order('observed_on',{ascending:false}).order('created_at',{ascending:false}).limit(size)),
           changes()
         ]);
         if(mine!==request)return;

@@ -23,7 +23,6 @@ jobs:
           node --check care-week.js
           node --check care-fixes.js
           node --check meal-photos.js
-          node --check care-shift.js
           node --check food-month.js
           node --check shift-offers.js
           node --check call-outs.js
