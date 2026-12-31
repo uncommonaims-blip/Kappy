@@ -1,14 +1,15 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {showWorkLimits} from './work-limits.js?v=0.9.39-beta';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.39-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.39-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.39-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.39-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.39-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.39-beta';
-import {careFixes,moods} from './care-fixes.js?v=0.9.39-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.39-beta';
+import {showWorkLimits} from './work-limits.js?v=0.9.40-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.40-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.40-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.40-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.40-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.40-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.40-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.40-beta';
+import {mealPhotos} from './meal-photos.js?v=0.9.40-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.40-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -268,7 +269,7 @@ export function mountLiveWorkspace(client, host, user) {
       }else{chatConnection.textContent='Refresh to see new messages'}
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. For a meal, you can take a photo before eating and another after, so the team can see how much was eaten. Only the care team can see them. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityKey='kappy-custom-activities:'+user.id+':'+teamId;
@@ -300,20 +301,27 @@ export function mountLiveWorkspace(client, host, user) {
         activityBusy=true;button.disabled=true;activityStatus.textContent='Saving '+item.label+'…';
         try{
           const now=new Date().toISOString(),row=await saveActivity(item,{occurred_at:now});
-          const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row.id);
-          const say=sayIn(activityStatus);say(item.label+' recorded at '+timeOf(now),fixes.undoButton(say,row,entries.load),add);
-          await entries.load();
+          const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row);
+          const say=sayIn(activityStatus),undo=()=>fixes.undoButton(say,row,reloadCare);
+          const camera=item.key==='meal'?[photos.quickButton(row,'before','📷 Photo before eating',async()=>{say('Photo saved with the meal',undo(),add);await reloadCare()},text=>say(text,...camera,undo(),add))]:[];
+          say(item.label+' recorded at '+timeOf(now),...camera,undo(),add);
+          await reloadCare();
         }catch{activityStatus.textContent='Not saved. Check your connection and try again.'}
         finally{activityBusy=false;button.disabled=false}
       }
-      // Without an id this makes a new record; with one it adds to the tap that was just saved.
-      async function detailsFor(item,id){
+      // Without a tap this makes a new record; with one it adds to the tap that was just saved.
+      async function detailsFor(item,tap){
         const recent=item.key==='medication'?await recentMedications():[];
-        openDetails(root,{title:item.label,item:itemFor(item.key),saved:Boolean(id),recent,save:async record=>{
-          if(id){const rows=await call(activityTable().update(record).eq('id',id).select('id'));if(!rows.length)throw Error('Too late to change')}
-          else await saveActivity(item,record);
-          activityStatus.textContent=id?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at);
-          await entries.load();
+        const pictures=item.key==='meal'?photos.field(tap):null;let saved=null;
+        openDetails(root,{title:item.label,item:itemFor(item.key),photos:pictures,saved:Boolean(tap),recent,save:async record=>{
+          // When only a photo fails, trying again must not record the meal twice.
+          if(!saved){
+            if(!tap)saved=await saveActivity(item,record);
+            else{if(record.amount!==null||record.details){const rows=await call(activityTable().update(record).eq('id',tap.id).select('id'));if(!rows.length)throw Error('Too late to change')}saved=tap}
+          }
+          await pictures?.save(saved);
+          activityStatus.textContent=tap?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at);
+          await reloadCare();
         }});
       }
       async function recentMedications(){
@@ -322,14 +330,16 @@ export function mountLiveWorkspace(client, host, user) {
           return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
         }catch{return []}
       }
-      const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications}),entries=fixes.entryList();
+      const photos=mealPhotos({client,host:root,teamId,userId:user.id}),meals=photos.openMeals(()=>{activityStatus.textContent='Photo saved with the meal';return reloadCare()});
+      const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications,photos}),entries=fixes.entryList(meals.load);
+      const reloadCare=()=>Promise.all([entries.load(),meals.load()]);
       const sayIn=bar=>(text,...buttons)=>bar.replaceChildren(el('span',text),...buttons);
       const seeWeek=el('button','See the week');seeWeek.type='button';seeWeek.className='kappy-see-week';
       const weekPanel=el('section');weekPanel.className='kappy-week';weekPanel.hidden=true;
       // The week takes over the screen, so there is only one thing to read at a time.
       const showWeek=open=>{for(const part of panes.wellbeing.children)if(part!==weekPanel)part.hidden=open;weekPanel.hidden=!open;window.scrollTo?.(0,0)};
-      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>{showWeek(false);entries.load()}})};
-      activityPanel.append(activityGrid,activityStatus,seeWeek,entries.box,addActivity,customForm);
+      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>{showWeek(false);reloadCare()}})};
+      meals.load();activityPanel.append(meals.box,activityGrid,activityStatus,seeWeek,entries.box,addActivity,customForm);
       panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(weekPanel);
       drawActivities();
       const wf=el('form');wf.className='kappy-checkin-form';

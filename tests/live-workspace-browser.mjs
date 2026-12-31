@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -49,10 +49,17 @@ try{
    if(name==='kappy_correct_checkin')return correct('checkin',{observed_on:args.p_on,mood:args.p_mood,steps:args.p_steps});
    if(name==='kappy_remove_care_entry'){const t=table[args.p_kind],before=db[t].find(r=>r.id===args.p_id);db[t]=db[t].filter(r=>r!==before);log.unshift({change_id:log.length+1,kind:args.p_kind,action:'removed',actor:'me',changed_at:new Date().toISOString(),before,restore_until:'2027-01-11T15:00:00Z'});return {data:log[0].change_id}}
    if(name==='kappy_restore_care_entry'){const c=log.find(c=>c.change_id===args.p_change);db[table[c.kind]].push(c.before);db.log=log.filter(x=>x!==c);return {data:null}}
+   if(name==='kappy_set_meal_photo'){if(window.refuse)return {error:{code:'P0001',message:'This meal is no longer here'}};db.kappy_activity_events.find(r=>r.id===args.p_id)['photo_'+args.p_when]=args.p_path;return {data:null}}
    if(name==='kappy_care_changes')return {data:log};
    return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
   };
-  mountLiveWorkspace({from,rpc},document.getElementById('live-workspace'),{id:'me',user_metadata:{kappy_display_name:'Test Me'}});
+  // Stands in for the private photo store.
+  const store=window.store={},storage={from:()=>({
+   upload:async(path,blob)=>{if(window.failUpload)return {error:Error('offline')};store[path]=blob;return {data:{path}}},
+   createSignedUrl:async path=>store[path]?{data:{signedUrl:URL.createObjectURL(store[path])}}:{error:Error('missing')},
+   remove:async paths=>{for(const p of paths)delete store[p];return {data:[]}}
+  })};
+  mountLiveWorkspace({from,rpc,storage},document.getElementById('live-workspace'),{id:'me',user_metadata:{kappy_display_name:'Test Me'}});
  });
  await page.getByText('Refresh shared records').waitFor();
  const tab=t=>page.locator(`[data-live-tab="${t}"]`).click();
@@ -147,6 +154,31 @@ try{
  await page.evaluate(()=>{db.kappy_activity_events.push(...Array.from({length:35},(_,i)=>({id:'e'+i,team_id:'t',author_id:'me',activity_key:'walk',activity_label:'Went for a walk',occurred_at:'2026-12-01T12:00:00Z',created_at:'2026-12-01T12:00:00Z'})))});
  await tab('home');await tab('wellbeing');await list.getByText('See and fix entries').tap();await list.getByText('See and fix entries').tap();await list.getByRole('button',{name:'Show earlier'}).tap();
  await page.waitForFunction(()=>document.querySelectorAll('.kappy-entry').length>30);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
+ await page.evaluate(()=>{db.kappy_activity_events=[]});await list.getByText('See and fix entries').tap();
+
+ // Meal photos: one before eating, one after. The tap alone still records the meal.
+ const plate=async left=>{const art=await browser.newPage();await art.setViewportSize({width:1600,height:1200});await art.setContent(`<body style="margin:0"><svg width="1600" height="1200" viewBox="0 0 800 600"><rect width="800" height="600" fill="#b98a5e"/><g stroke="#a87a50" stroke-width="3"><path d="M0 120H800M0 300H800M0 480H800"/></g><rect x="60" y="150" width="16" height="320" rx="8" fill="#d8dcdf"/><rect x="722" y="150" width="18" height="320" rx="9" fill="#d8dcdf"/><circle cx="400" cy="300" r="250" fill="#fff"/><circle cx="400" cy="300" r="190" fill="#f3f1ea"/>${left?'<ellipse cx="315" cy="235" rx="60" ry="32" fill="#c9873f"/><path d="M430 345q50-30 90 5q10 40-40 45q-50 0-50-50" fill="#f6e3a1"/><g fill="#4d9a3f"><circle cx="330" cy="385" r="15"/><circle cx="360" cy="398" r="14"/></g>':'<ellipse cx="330" cy="235" rx="115" ry="68" fill="#c9873f"/><ellipse cx="320" cy="222" rx="82" ry="38" fill="#dba25c"/><path d="M400 320q60-60 130 0q30 80-50 100q-90 0-80-100" fill="#f6e3a1"/><g fill="#4d9a3f"><circle cx="280" cy="365" r="18"/><circle cx="318" cy="352" r="18"/><circle cx="300" cy="398" r="18"/><circle cx="340" cy="390" r="18"/><circle cx="362" cy="358" r="16"/><circle cx="350" cy="425" r="16"/></g>'}</svg>`);const buffer=await art.screenshot();await art.close();return {name:'plate.png',mimeType:'image/png',buffer}};
+ const full=await plate(false),eaten=await plate(true),photograph=async(button,file)=>{const [camera]=await Promise.all([page.waitForEvent('filechooser'),button.tap()]);assert.equal(await camera.element().getAttribute('capture'),'environment','the camera opens');await camera.setFiles(file)};
+ const open=page.locator('.kappy-open-meal'),meal=()=>page.evaluate(()=>db.kappy_activity_events.find(r=>r.activity_key==='meal'));
+ await page.getByRole('button',{name:'🍽️ Ate a meal',exact:true}).tap();await bar.getByText(/Ate a meal recorded at/).waitFor();assert.equal(await count(),1,'the meal is recorded without a photo');assert.equal(await open.count(),0);
+ await shot('meal-tapped');
+ await page.evaluate(()=>{window.failUpload=true});await photograph(bar.getByRole('button',{name:'📷 Photo before eating'}),full);await bar.getByText('Photo not saved. The meal is still recorded.').waitFor();assert.equal(await count(),1);
+ await page.evaluate(()=>{window.failUpload=false});await photograph(bar.getByRole('button',{name:'📷 Photo before eating'}),full);await bar.getByText('Photo saved with the meal').waitFor();
+ const kept=await page.evaluate(async()=>{const [path,blob]=Object.entries(store)[0],p=await createImageBitmap(blob);return {path,type:blob.type,size:blob.size,width:p.width,height:p.height}});
+ assert.match(kept.path,/^t\/me\/[0-9a-f-]{36}\.jpg$/);assert.deepEqual([kept.type,kept.width,kept.height],['image/jpeg',1024,768],'the picture is shrunk');assert.ok(kept.size<300000);
+ await open.getByText(/Meal at 10:00\sAM/).waitFor();await page.evaluate(()=>scrollTo(0,0));await shot('meal-open');
+ await page.evaluate(()=>{window.refuse=true});await photograph(open.getByRole('button'),eaten);await open.getByText('This meal is no longer here.').waitFor();assert.equal(await page.evaluate(()=>Object.keys(store).length),1,'a refused upload is cleaned up');await page.evaluate(()=>{window.refuse=false});
+ await photograph(open.getByRole('button',{name:'📷 After eating'}),eaten);await open.waitFor({state:'detached'});assert.ok((await meal()).photo_after);
+ await list.getByText('See and fix entries').tap();const both=entry('Ate a meal').getByRole('button',{name:/^See the photos/});await both.waitFor();
+ await page.waitForFunction(()=>[...document.querySelectorAll('.kappy-photo-strip img')].every(i=>i.naturalWidth));await page.evaluate(()=>document.querySelector('.kappy-activity-panel>.kappy-opener').scrollIntoView());await shot('meal-entry');
+ await both.tap();await card.getByText('After eating').waitFor();assert.equal(await card.locator('img').count(),2);await shot('meal-large');await card.getByRole('button',{name:'Close'}).tap();
+ await entry('Ate a meal').getByRole('button',{name:/^Remove/}).tap();await entry('Ate a meal').getByRole('button',{name:/^Restore/}).tap();await both.waitFor();
+ // From the details card: nothing is sent until Save, and a photo that fails does not record the meal twice.
+ await press('🍽️ Ate a meal');await card.getByRole('button',{name:'Half'}).tap();await photograph(card.getByRole('button',{name:'Take photo: Before eating'}),full);await card.getByRole('button',{name:'Retake photo: Before eating'}).waitFor();await shot('meal-details');
+ assert.equal(await count(),1);await page.evaluate(()=>{window.failUpload=true});await card.getByRole('button',{name:'Save',exact:true}).tap();await card.getByText(/^Not saved/).waitFor();
+ await page.evaluate(()=>{window.failUpload=false});await card.getByRole('button',{name:'Save',exact:true}).tap();await card.waitFor({state:'detached'});assert.equal(await count(),2,'one meal, not two');assert.ok((await last()).photo_before);
+ await entry('Half').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'Remove photo: Before eating'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await card.waitFor({state:'detached'});assert.equal((await last()).photo_before,null);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  await page.evaluate(()=>{db.kappy_activity_events=[]});await list.getByText('See and fix entries').tap();
 

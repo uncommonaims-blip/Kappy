@@ -34,3 +34,5 @@ run -f tests/correct-care-entries.sql
 run -f tests/correct-care-emails.sql
 run -f migrations/20261231140000_caregiver_limits.sql
 run -f tests/caregiver-limits.sql
+run -f migrations/20261231180000_meal_photos.sql
+run -f tests/meal-photos.sql
