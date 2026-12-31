@@ -1,5 +1,5 @@
 // Display helpers shared by the My Hours screens.
-export {money,dayText,timeText,rangeText,spanText} from './supabase/functions/_shared/weekly-statement.js?v=0.9.37-beta';
+export {money,dayText,timeText,rangeText,spanText} from './supabase/functions/_shared/weekly-statement.js?v=0.9.39-beta';
 export const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 export const hoursText=n=>{const v=Math.round(Number(n)*100)/100;return v+(v===1?' hour':' hours')};
 export const plural=(n,one,many=one+'s')=>n+' '+(n===1?one:many);

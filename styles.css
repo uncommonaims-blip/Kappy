@@ -474,19 +474,26 @@
 #live-workspace .kappy-hours form label.kappy-check{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:48px;margin:12px 0}
 #live-workspace .kappy-hours form label.kappy-check input{flex:none;width:28px;min-width:0;height:28px;min-height:0;margin:0}
 
-/* One entry per line, with Edit or Put back beside it */
-#live-workspace .kappy-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 0;border-top:1px solid #e3ece3}
-#live-workspace .kappy-entry p{margin:0;font-size:15px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
-#live-workspace .kappy-entry small{font-size:13px;color:#4b6656}
-#live-workspace .kappy-opener-body .kappy-entry small{display:block}
-#live-workspace .kappy-entry button,#live-workspace .kappy-show-more{flex:none;min-height:44px;padding:8px 16px;border:1.5px solid #7d9c86;border-radius:13px;background:#eaf2e8;color:#174737;font-size:15px;font-weight:700;cursor:pointer}
-#live-workspace .kappy-show-more{width:100%;margin-top:10px}
-#live-workspace .kappy-entries:not(:empty){margin-top:10px}
+/* One entry per line: tap the words to correct it, the red X to remove it */
+#live-workspace .kappy-entry{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:0 0 8px}
+#live-workspace .kappy-entry-words{flex:1 1 0;min-width:0;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;margin:0;padding:8px 14px;border:1.5px solid #dbe8dc;border-radius:14px;background:#fff;color:#1f342b;font-size:15px;line-height:1.35;text-align:left;overflow-wrap:anywhere}
+#live-workspace button.kappy-entry-words{border-color:#a9c4ae;cursor:pointer}
+#live-workspace .kappy-entry-words strong{font-size:16px}
+#live-workspace .kappy-entry-words small{font-size:13px;color:#4b6656}
+#live-workspace .kappy-entry .kappy-x{flex:none;width:52px;min-height:52px;padding:0;border:1.5px solid #e0b4b4;border-radius:14px;background:#fff;color:#c22727;font-size:22px;font-weight:800;cursor:pointer}
+#live-workspace .kappy-entry .kappy-restore{flex:none;align-self:center;min-height:48px;padding:8px 16px;border:0;border-radius:14px;background:#1c7a38;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-removed .kappy-entry-words{background:#f1f3ef;border-style:dashed}
+#live-workspace .kappy-removed :is(strong,span){text-decoration:line-through;color:#5b6b61}
+#live-workspace .kappy-entry-problem{flex-basis:100%;margin:0;color:#9a2b2b;font-size:14px}
+#live-workspace .kappy-entry-problem:empty{display:none}
+#live-workspace .kappy-opener-body h4{margin:16px 0 8px;font-size:15px;color:#174737}
+#live-workspace .kappy-activity-panel>.kappy-opener{margin-top:14px}
+#live-workspace .kappy-show-more{width:100%;min-height:48px;margin-top:6px;border:1.5px solid #7d9c86;border-radius:13px;background:#eaf2e8;color:#174737;font-size:15px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-entries:not(:empty){margin-top:12px}
+#live-workspace .kappy-was{font-size:14px;color:#4b6656}
 #live-workspace .kappy-activity-status{flex-wrap:wrap}
 #live-workspace .kappy-activity-status span{flex:1 1 130px}
 #live-workspace .kappy-activity-status button.kappy-quiet{background:#fff;color:#174737;border:1.5px solid #7d9c86}
-#live-workspace .kappy-details button.kappy-remove{min-height:50px;border:1.5px solid #c98b8b;border-radius:13px;background:#fff;color:#9a2b2b;font-size:16px;font-weight:700}
-#live-workspace .kappy-details .kappy-details-actions button.kappy-danger{background:#9a2b2b}
 /* Two buttons sit side by side under the message; one stays beside it. */
 #live-workspace .kappy-activity-status span:has(~ button ~ button){flex-basis:100%}
 #live-workspace .kappy-activity-status button:not(:only-of-type){flex:1}
