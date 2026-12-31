@@ -1,7 +1,7 @@
 // Care entries belong to whoever is on shift. Someone who isn't gets asked once, and can always record anyway: a care record is never refused.
 // The calendar decides who is on shift, and the database marks the entry, so this only asks the question.
-import {el} from './hours-view.js?v=0.9.41-beta';
-import {openCard,cardActions} from './care-details.js?v=0.9.41-beta';
+import {el} from './hours-view.js?v=0.9.42-beta';
+import {openCard,cardActions} from './care-details.js?v=0.9.42-beta';
 const HOUR=36e5,answered=new Map();
 export function careShift({client,host,teamId,userId}){
   const key=userId+':'+teamId;

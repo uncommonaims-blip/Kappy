@@ -38,3 +38,5 @@ run -f migrations/20261231180000_meal_photos.sql
 run -f tests/meal-photos.sql
 run -f migrations/20261231200000_off_shift_entries.sql
 run -f tests/off-shift.sql
+run -f migrations/20270101090000_food_month_reports.sql
+run -f tests/food-months.sql

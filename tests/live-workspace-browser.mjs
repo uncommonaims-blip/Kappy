@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','care-shift'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','care-shift','food-month'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -49,6 +49,12 @@ try{
    if(name==='kappy_correct_checkin')return correct('checkin',{observed_on:args.p_on,mood:args.p_mood,steps:args.p_steps});
    if(name==='kappy_remove_care_entry'){const t=table[args.p_kind],before=db[t].find(r=>r.id===args.p_id);db[t]=db[t].filter(r=>r!==before);log.unshift({change_id:log.length+1,kind:args.p_kind,action:'removed',actor:'me',changed_at:new Date().toISOString(),before,restore_until:'2027-01-11T15:00:00Z'});return {data:log[0].change_id}}
    if(name==='kappy_restore_care_entry'){const c=log.find(c=>c.change_id===args.p_change);db[table[c.kind]].push(c.before);db.log=log.filter(x=>x!==c);return {data:null}}
+   if(name==='kappy_food_month'){
+    if(args.p_month!=='2026-11-01')return {data:{meals:1,eaten:{All:1},days:[{d:28,meals:1,drinks:0,cups:0,unknown:0}],notes:[],saved_at:null,clearing:!!db.clearing}};
+    const days=Array.from({length:30},(_,i)=>({d:i+1,meals:i===12?0:i%9===4?2:3,drinks:i===12?0:4,cups:i===12?0:5+i%3/2,unknown:0})).filter(d=>d.meals);
+    return {data:{meals:days.reduce((n,d)=>n+d.meals,0),eaten:{All:31,Most:24,Half:14,'A little':6,'Not noted':9},days,notes:[{at:'2026-11-03T17:10:00Z',eaten:'Half',note:'Chicken soup and toast'},{at:'2026-11-09T23:00:00Z',eaten:null,note:'Tired, wanted soft food'}],saved_at:'2026-12-08T08:30:00Z',clearing:!!db.clearing}};
+   }
+   if(name==='kappy_set_photo_clearing'){db.clearing=args.p_on;return {data:null}}
    if(name==='kappy_set_meal_photo'){if(window.refuse)return {error:{code:'P0001',message:'This meal is no longer here'}};db.kappy_activity_events.find(r=>r.id===args.p_id)['photo_'+args.p_when]=args.p_path;return {data:null}}
    if(name==='kappy_on_shift'){(window.asked??=[]).push(args.p_at);return window.shiftDown?{error:Error('offline')}:{data:!window.offShift}}
    if(name==='kappy_care_changes')return {data:log};
@@ -228,6 +234,18 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  if(process.env.SHOTS){await page.mouse.move(0,0);await naps.getByRole('button',{name:/^Wednesday/}).tap();const bar=await page.addStyleTag({content:'html #live-workspace .kappy-live-nav.kappy-live-nav{display:none!important}*{-webkit-tap-highlight-color:transparent}'});await page.waitForTimeout(400);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SHOTS+'/week.png',fullPage:true});await bar.evaluate(n=>n.remove())}
  await page.getByRole('button',{name:'‹ Tap & Track'}).tap();assert.equal(await about.isVisible(),true);
+
+ // Food by month: counts only, plain about what is unknown. Clearing photos is off until the Care Steward confirms it.
+ await page.getByRole('button',{name:'Food by month'}).tap();await page.getByText('So far this month').waitFor();assert.ok(await page.getByRole('button',{name:'Next month'}).isDisabled());
+ await page.getByText('recorded on 1 of 28 days').waitFor();
+ await page.getByRole('button',{name:'Previous month'}).tap();await page.getByText('Report saved').waitFor();await page.getByRole('heading',{name:'November 2026'}).waitFor();
+ await page.getByText('84 meals').waitFor();await page.getByRole('button',{name:/Friday, Nov 13: no record/}).tap();await page.locator('.kappy-week-foot').getByText('Friday, Nov 13: no record').waitFor();
+ await page.getByText('See 2 notes').tap();await page.getByText('Half · Chicken soup and toast').waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
+ if(process.env.SHOTS){const bar=await page.addStyleTag({content:'html #live-workspace .kappy-live-nav.kappy-live-nav{display:none!important}'});await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(200);await page.screenshot({path:process.env.SHOTS+'/food-month.png',fullPage:true});await bar.evaluate(n=>n.remove())}
+ await page.getByText('All photos are kept.').waitFor();await page.getByRole('button',{name:'Clear old photos…'}).tap();await card.getByText(/cannot be brought back/).waitFor();await shot('clear-photos');await card.getByRole('button',{name:'Cancel'}).tap();assert.ok(!await page.evaluate(()=>db.clearing));
+ await page.getByRole('button',{name:'Clear old photos…'}).tap();await card.getByRole('button',{name:'Start clearing'}).tap();await page.getByText('Cleared after about a month, once the report is saved.').waitFor();assert.ok(await page.evaluate(()=>db.clearing));
+ await page.getByRole('button',{name:'‹ Tap & Track'}).tap();assert.equal(await about.isVisible(),true);await page.evaluate(()=>scrollTo(0,300));await shot('food-button');
 
  // The deleted-team notice shows once, on the Team screen only; restoring stays there.
  await page.evaluate(()=>{db.role='admin';db.kappy_teams.unshift({id:'old',name:'Old house'});for(const m of [...db.kappy_members]){m.role='admin';db.kappy_members.push({...m,team_id:'old'})}});

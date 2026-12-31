@@ -530,3 +530,22 @@
 /* Entries by someone who was not on shift, and the question before saving one. */
 #live-workspace .kappy-entry-words .kappy-off-shift{align-self:flex-start;margin-top:3px;padding:2px 9px;border-radius:999px;background:#fff0cf;color:#6b4700;font-weight:700}
 #live-workspace .kappy-off-shift-card p{margin:0;font-size:17px;line-height:1.45}
+
+/* Food by month */
+#live-workspace .kappy-see-food{width:100%;min-height:52px;margin-top:12px;border:1.5px solid #7d9c86;border-radius:13px;background:#fff;color:#174737;font-size:16px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-week-card>h4{margin:0 0 10px;font-size:21px;line-height:1.2;color:#1f342b}
+#live-workspace .kappy-food-line{display:grid;gap:2px;margin:0 0 12px!important;font-size:16px;line-height:1.35;color:#4d6056}
+#live-workspace .kappy-food-line strong{font-size:24px;line-height:1.2;color:#1f342b}
+#live-workspace .kappy-food-bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center;margin:0;font-size:16px;color:#1f342b}
+#live-workspace .kappy-food-bars dd{display:flex;align-items:center;gap:8px;margin:0;padding-right:32px}
+#live-workspace .kappy-food-bars dd span{flex:none;height:20px;border-radius:0 4px 4px 0;background:#d9651f}
+#live-workspace .kappy-food-bars dd .kappy-food-unknown{background:#8b978f}
+#live-workspace .kappy-food-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#live-workspace .kappy-food-days>span{font-size:14px;color:#4d6056}
+#live-workspace .kappy-food-days button{display:grid;align-content:center;min-width:0;min-height:52px;padding:2px;border:1.5px solid #dbe3da;border-radius:12px;background:#fff;color:#1f342b;cursor:pointer}
+#live-workspace .kappy-food-days .kappy-food-fed{border-color:#fbeadf;background:#fbeadf}
+#live-workspace .kappy-food-days button[aria-pressed=true]{border-color:#174737}
+#live-workspace .kappy-food-days button:disabled{border-color:transparent;opacity:.5}
+#live-workspace .kappy-food-days small{font-size:12px;color:#4d6056}
+#live-workspace .kappy-food-days strong{min-height:1.2em;font-size:18px;line-height:1.2}
+#live-workspace .kappy-week-card ul{margin:8px 0 0;padding-left:20px;font-size:16px;line-height:1.5}
