@@ -16,5 +16,7 @@ test('people are listed best fit first, with the reason',()=>{
  assert.deepEqual(coverOptions(shift,entries,people,'ben').map(o=>o.name+' '+o.state),['Eve available','Dee free','Cal unavailable','Ann working']);
  const offers=[['cal','yes'],['dee','waiting'],['eve','no'],['ann','yes']].map(([user_id,answer])=>({shift_id:'s',user_id,answer}));
  assert.deepEqual(coverOptions({id:'s',...shift},entries,people,'ben',offers).map(o=>o.name+' · '+o.note),['Cal · said yes','Dee · nothing else scheduled, asked','Eve · said no','Ann · already working'],'an answer counts for more than the calendar, but not more than another shift');
+ const over=[['cal','rest'],['dee','hours']].map(([user_id,reason])=>({shift_id:'s',user_id,reason}));
+ assert.deepEqual(coverOptions({id:'s',...shift},entries,people,'ben',offers,[],over).slice(0,2).map(o=>o.name+' · '+o.note),['Cal · said yes, but not enough rest','Dee · over their weekly hours, asked'],'a limit is shown next to the answer');
  assert.deepEqual(coverOptions({id:'other',...shift},entries,people,'ben',offers).map(o=>o.asked),[false,false,false,false],'answers belong to one shift');
 });
