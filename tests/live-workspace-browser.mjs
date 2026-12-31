@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -43,6 +43,13 @@ try{
    if(name==='kappy_set_backup'){db.kappy_members.find(m=>m.user_id===args.p_user).backup=args.p_backup;return {data:null}}
    if(name==='kappy_deleted_teams')return {data:db.deleted||[]};
    if(name==='kappy_delete_team'){const until='2027-01-11T17:00:00Z',[gone]=db.kappy_teams.splice(db.kappy_teams.findIndex(t=>t.id===args.p_team),1);db.deleted=[{team_id:gone.id,name:gone.name,deleted_by_name:'Test Me',deleted_at:'2026-12-28T15:00:00Z',restore_until:until,can_restore:true}];return {data:until}}
+   const table={activity:'kappy_activity_events',checkin:'kappy_wellbeing'},log=db.log??=[];
+   const correct=(kind,patch)=>{const r=db[table[kind]].find(r=>r.id===args.p_id);log.unshift({change_id:log.length+1,kind,action:'corrected',actor:'me',changed_at:new Date().toISOString(),before:{...r},restore_until:null});Object.assign(r,patch,{corrected_at:new Date().toISOString()});return {data:null}};
+   if(name==='kappy_correct_activity')return window.refuse?{error:{code:'P0001',message:'You cannot change this entry'}}:correct('activity',{occurred_at:args.p_at,amount:args.p_amount,details:args.p_details});
+   if(name==='kappy_correct_checkin')return correct('checkin',{observed_on:args.p_on,mood:args.p_mood,steps:args.p_steps});
+   if(name==='kappy_remove_care_entry'){const t=table[args.p_kind],before=db[t].find(r=>r.id===args.p_id);db[t]=db[t].filter(r=>r!==before);log.unshift({change_id:log.length+1,kind:args.p_kind,action:'removed',actor:'me',changed_at:new Date().toISOString(),before,restore_until:'2027-01-11T15:00:00Z'});return {data:log[0].change_id}}
+   if(name==='kappy_restore_care_entry'){const c=log.find(c=>c.change_id===args.p_change);db[table[c.kind]].push(c.before);db.log=log.filter(x=>x!==c);return {data:null}}
+   if(name==='kappy_care_changes')return {data:log};
    return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
   };
   mountLiveWorkspace({from,rpc},document.getElementById('live-workspace'),{id:'me',user_metadata:{kappy_display_name:'Test Me'}});
@@ -101,6 +108,45 @@ try{
  await press('💩 BM');await shot('bm-details');await card.getByRole('button',{name:'Normal'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
  await page.waitForFunction(()=>db.kappy_activity_events.at(-1).details==='Normal');
 
+ // A mistaken tap comes off with Remove, after a confirmation, and can be put back.
+ const bar=page.locator('.kappy-activity-status'),recent=page.locator('.kappy-activity-log'),confirmed=card.getByRole('button',{name:'Remove',exact:true});
+ await page.getByRole('button',{name:'🍽️ Ate a meal',exact:true}).tap();await bar.getByText(/Ate a meal recorded at/).waitFor();assert.equal(await count(),5);await shot('after-tap-remove');
+ await bar.getByRole('button',{name:'Remove'}).tap();await card.getByText(/can put it back until January 11/).waitFor();await shot('remove-confirm');
+ await card.getByRole('button',{name:'Cancel'}).tap();assert.equal(await count(),5,'Cancel removes nothing');
+ await bar.getByRole('button',{name:'Remove'}).tap();await confirmed.tap();await bar.getByText('Ate a meal removed').waitFor();
+ assert.equal(await count(),4);assert.equal(await recent.getByText('Ate a meal').count(),0,'it leaves the list');
+ await bar.getByRole('button',{name:'Put it back'}).tap();await bar.getByText('Ate a meal is back').waitFor();assert.equal(await count(),5);
+
+ // Correcting starts from what was saved, and an untouched time stays exactly as it was.
+ const find=key=>page.evaluate(k=>db.kappy_activity_events.find(r=>r.activity_key===k),key),was=await find('water');
+ await recent.getByRole('button',{name:/^Edit Had water/}).scrollIntoViewIfNeeded();await shot('recent-activity');
+ await recent.getByRole('button',{name:/^Edit Had water/}).tap();
+ assert.equal(await card.getByRole('button',{name:'2 cups'}).getAttribute('aria-pressed'),'true','the saved amount is filled in');
+ await card.getByRole('button',{name:'½ cup'}).tap();await shot('correct-water');await card.getByRole('button',{name:'Save',exact:true}).tap();await bar.getByText('Had water corrected').waitFor();
+ const now=await find('water');assert.equal(now.amount,.5);assert.equal(now.occurred_at,was.occurred_at);await recent.getByText(/½|0\.5 cups.*\(corrected\)/).waitFor();
+ await recent.getByRole('button',{name:/^Edit BM/}).tap();assert.equal(await card.getByRole('button',{name:'Normal'}).getAttribute('aria-pressed'),'true');
+ await card.getByLabel('Note (optional)').fill('After lunch');await card.getByLabel('When').fill('2026-12-28T09:15');await card.getByRole('button',{name:'Save',exact:true}).tap();await bar.getByText('BM corrected').waitFor();
+ assert.deepEqual([(await find('bm')).details,(await find('bm')).occurred_at],['Normal · After lunch','2026-12-28T14:15:00.000Z']);
+ await page.evaluate(()=>{window.refuse=true});await recent.getByRole('button',{name:/^Edit BM/}).tap();await card.getByRole('button',{name:'Loose'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await card.getByText('You cannot change this entry.').waitFor();await page.evaluate(()=>{window.refuse=false});await card.getByRole('button',{name:'Cancel'}).tap();
+ // Caregivers get no Edit on other people's entries, or on their own after 7 days.
+ await page.evaluate(()=>{for(const [id,author_id,created_at] of [['theirs','day','2026-12-28T14:00:00Z'],['week-old','me','2026-12-20T14:00:00Z']])db.kappy_activity_events.push({id,team_id:'t',author_id,activity_key:'custom_x',activity_label:id,occurred_at:'2026-12-20T14:00:00Z',created_at})});
+
+ // Check-ins work the same way. "Not great" is saved as a word the database accepts.
+ await page.getByRole('button',{name:'😟 Not great'}).tap();await page.getByRole('button',{name:'Save check-in'}).tap();
+ const checks=page.locator('section',{has:page.getByRole('heading',{name:'Recent check-ins'})}).last();await checks.getByText('Not great').last().waitFor();
+ assert.equal(await page.evaluate(()=>db.kappy_wellbeing[0].mood),'low');
+ await recent.getByText('week-old').waitFor();assert.equal(await recent.getByRole('button',{name:/^Edit (theirs|week-old)/}).count(),0);
+ await checks.getByRole('button',{name:/^Edit Check-in/}).tap();await card.getByRole('button',{name:'😊 Good'}).tap();await card.getByLabel('Steps (optional)').fill('1200');await shot('correct-checkin');
+ await card.getByRole('button',{name:'Save',exact:true}).tap();await checks.getByText('Good · 1200 steps').waitFor();
+ await checks.getByRole('button',{name:/^Edit Check-in/}).tap();await card.getByRole('button',{name:'Remove this entry'}).tap();await confirmed.tap();await checks.getByText('No check-ins yet.').waitFor();
+ // The history shows how each entry was, and puts removed ones back.
+ await page.getByText('Corrected and removed entries').tap();await page.getByText('Removed by you, Dec 28').waitFor();assert.equal(await page.getByText('Before it was corrected by you, Dec 28').count(),3);
+ await page.getByText('Corrected and removed entries').scrollIntoViewIfNeeded();await page.evaluate(()=>scrollBy(0,500));await shot('changes');
+ await page.getByRole('button',{name:/^Put back Check-in/}).tap();await checks.getByText('Good · 1200 steps').waitFor();await page.getByText('Removed by you, Dec 28').waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
+ await page.evaluate(()=>{db.kappy_activity_events=[]});
+
  // The week: nothing is judged until a range is set, and problems come first.
  await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});
   [40,75,110,50,100,120,135].forEach((n,i)=>add('nap',21+i,n));[6,7,5,null,6,4,7].forEach((n,i)=>n&&add('water',21+i,n));[20,25,18,30,10,35,28].forEach((n,i)=>add('walk',21+i,n));
@@ -120,6 +166,12 @@ try{
  assert.match(await page.locator('.kappy-week-card').first().innerText(),/Naps/);await page.waitForFunction(()=>/On track/.test(document.querySelector('.kappy-week-top').innerText));
  assert.match(await page.locator('.kappy-week-top').innerText(),/Keep an eye on\s+Water/);
  await naps.getByRole('button',{name:/^Wednesday/}).tap();await naps.getByText('Wednesday: 110 minutes, far above range').waitFor();
+ // A mistake is fixed where it shows, and the chart follows.
+ await naps.locator('.kappy-entry').scrollIntoViewIfNeeded();await shot('week-day-entries');
+ await naps.getByRole('button',{name:'Edit nap, Dec 23, 12:00 PM'}).tap();await card.getByRole('button',{name:'30 min',exact:true}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await naps.getByText('Wednesday: 30 minutes, in range').waitFor();await naps.getByText('(corrected)').waitFor();
+ await naps.getByRole('button',{name:'Edit nap, Dec 23, 12:00 PM'}).tap();await card.getByRole('button',{name:'Remove this entry'}).tap();await confirmed.tap();
+ await naps.getByText('Wednesday: no record').waitFor();assert.equal(await naps.locator('.kappy-entry').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  if(process.env.SHOTS){await page.mouse.move(0,0);await naps.getByRole('button',{name:/^Wednesday/}).tap();const bar=await page.addStyleTag({content:'html #live-workspace .kappy-live-nav.kappy-live-nav{display:none!important}*{-webkit-tap-highlight-color:transparent}'});await page.waitForTimeout(400);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SHOTS+'/week.png',fullPage:true});await bar.evaluate(n=>n.remove())}
  await page.getByRole('button',{name:'‹ Tap & Track'}).tap();assert.equal(await about.isVisible(),true);

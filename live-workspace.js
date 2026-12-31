@@ -7,6 +7,7 @@ import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-day
 import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.38-beta';
 import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.38-beta';
 import {tapOrHold,openDetails} from './care-details.js?v=0.9.38-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.38-beta';
 import {mountCareWeek} from './care-week.js?v=0.9.38-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
@@ -86,12 +87,7 @@ export function mountLiveWorkspace(client, host, user) {
       }
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
-      const [participants,posts,checks]=await Promise.all([
-        call(client.rpc('kappy_member_directory',{p_team:teamId})),
-        call(client.from('kappy_messages').select('id,body,channel,created_at').eq('team_id',teamId).is('conversation_id',null).order('created_at',{ascending:false}).limit(30)),
-        call(client.from('kappy_wellbeing').select('id,observed_on,steps,mood').eq('team_id',teamId).order('observed_on',{ascending:false}).limit(15))
-      ]);
-      const section=(heading,items,formatter)=>{const s=el('section');s.append(el('h3',heading));const ul=el('ul');for(const x of items)ul.append(el('li',formatter(x)));if(!items.length)ul.append(el('li','No records yet'));s.append(ul);panes[heading==='Upcoming care-circle events'?'calendar':heading==='Team messages'?'messages':'wellbeing'].append(s);return s};
+      const participants=await call(client.rpc('kappy_member_directory',{p_team:teamId}));
       // Single-surface calendar: tap for details, hold to choose a range, then tap an action.
       const calendarPane=panes.calendar;
       const monthCard=el('section');monthCard.className='care-month-card kappy-compact-calendar';
@@ -270,10 +266,17 @@ export function mountLiveWorkspace(client, host, user) {
           })
           .subscribe(status=>{chatConnection.textContent=status==='SUBSCRIBED'?'● Live':status==='CHANNEL_ERROR'||status==='TIMED_OUT'?'Offline · reopen chat to retry':'Connecting…'});
       }else{chatConnection.textContent='Refresh to see new messages'}
-      const wellbeing=section('Recent check-ins',checks,x=>x.observed_on+' · '+(x.mood||'Mood not recorded')+(x.steps==null?'':' · '+x.steps+' steps'));
+      const wellbeing=el('section'),checkList=el('div');wellbeing.append(el('h3','Recent check-ins'),checkList);panes.wellbeing.append(wellbeing);
+      async function loadChecks(){
+        try{
+          const checks=await call(client.from('kappy_wellbeing').select('id,author_id,observed_on,steps,mood,created_at,corrected_at').eq('team_id',teamId).order('observed_on',{ascending:false}).order('created_at',{ascending:false}).limit(15));
+          checkList.replaceChildren(...checks.map(c=>fixes.row(c)));
+          if(!checks.length)checkList.append(el('p','No check-ins yet.'));
+        }catch{checkList.replaceChildren(el('p','Recent check-ins did not load.'))}
+      }
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. To fix a mistake, tap Edit next to the entry under Recent activity.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityLog=el('div');activityLog.className='kappy-activity-log';
@@ -300,14 +303,15 @@ export function mountLiveWorkspace(client, host, user) {
       }
       const activityTable=()=>client.from('kappy_activity_events');
       const timeOf=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-      const saveActivity=(item,extra)=>call(activityTable().insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,...extra}).select('id').single());
+      const saveActivity=(item,extra)=>call(activityTable().insert({team_id:teamId,author_id:user.id,activity_key:item.key,activity_label:item.label,...extra}).select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details').single());
       async function recordTap(item,button){
         if(activityBusy)return;
         activityBusy=true;button.disabled=true;activityStatus.textContent='Saving '+item.label+'…';
         try{
           const now=new Date().toISOString(),row=await saveActivity(item,{occurred_at:now});
           const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row.id);
-          activityStatus.replaceChildren(el('span',item.label+' recorded at '+timeOf(now)),add);
+          const undo=el('button','Remove');undo.type='button';undo.className='kappy-quiet';undo.onclick=()=>fixes.remove(row);
+          activityStatus.replaceChildren(el('span',item.label+' recorded at '+timeOf(now)),undo,add);
           await loadActivityLog();
         }catch{activityStatus.textContent='Not saved. Check your connection and try again.'}
         finally{activityBusy=false;button.disabled=false}
@@ -328,33 +332,37 @@ export function mountLiveWorkspace(client, host, user) {
           return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
         }catch{return []}
       }
+      let shownEvents=20;
       async function loadActivityLog(){
         try{
-          const events=await call(activityTable().select('activity_key,activity_label,occurred_at,amount,details').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(20));
-          activityLog.replaceChildren(el('h4','Recent activity'));
+          const events=await call(activityTable().select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(shownEvents));
+          activityLog.replaceChildren(el('h4','Recent activity'),...events.map(e=>fixes.row(e)));
           if(!events.length)activityLog.append(el('p','No activities recorded yet.'));
-          for(const event of events){const line=el('p'),more=describeDetails(event);line.append(el('strong',event.activity_label),document.createTextNode(' · '+new Date(event.occurred_at).toLocaleString()+(more?' · '+more:'')));activityLog.append(line)}
+          if(events.length===shownEvents){const more=el('button','Show earlier');more.type='button';more.className='kappy-show-more';more.onclick=()=>{more.disabled=true;shownEvents+=20;loadActivityLog()};activityLog.append(more)}
         }catch{activityLog.replaceChildren(el('p','Recent activity did not load.'))}
       }
+      const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications,
+        say:(text,button)=>activityStatus.replaceChildren(el('span',text),...(button?[button]:[])),
+        changed:()=>Promise.all([loadActivityLog(),loadChecks(),changeList.reload()])});
+      const changeList=fixes.changes();
       const seeWeek=el('button','See the week');seeWeek.type='button';seeWeek.className='kappy-see-week';
       const weekPanel=el('section');weekPanel.className='kappy-week';weekPanel.hidden=true;
       // The week takes over the screen, so there is only one thing to read at a time.
       const showWeek=open=>{for(const part of panes.wellbeing.children)if(part!==weekPanel)part.hidden=open;weekPanel.hidden=!open;window.scrollTo?.(0,0)};
-      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>showWeek(false)})};
+      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>showWeek(false)})};
       activityPanel.append(activityGrid,activityStatus,seeWeek,addActivity,customForm,activityLog);
-      panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(weekPanel);
-      drawActivities();loadActivityLog();
+      panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(changeList,weekPanel);
+      drawActivities();loadActivityLog();loadChecks();
       const wf=el('form');wf.className='kappy-checkin-form';
       const preferenceKey='kappy-checkin-icons:'+user.id;
       let iconStyle='emoji';try{iconStyle=localStorage.getItem(preferenceKey)==='classic'?'classic':'emoji'}catch{}
       const displaySettings=el('div');displaySettings.className='kappy-icon-settings';
       const displayLabel=el('span','Icon style');const styleButtons=el('div');styleButtons.className='kappy-icon-style-options';styleButtons.setAttribute('role','group');styleButtons.setAttribute('aria-label','Check-in icon style');
       const moodOptions=el('div');moodOptions.className='kappy-mood-options';moodOptions.setAttribute('role','group');moodOptions.setAttribute('aria-label','Choose how Sylvie is feeling');
-      const moodItems=[['😊','Good','good','sun'],['😐','Okay','okay','minus'],['😟','Not great','not great','cloud-rain']];
       let chosenMood='';
       const renderMood=()=>{
         moodOptions.replaceChildren();
-        for(const [emoji,label,value,symbol] of moodItems){
+        for(const [emoji,label,value,symbol] of moods){
           const option=el('button');option.type='button';option.className='kappy-mood-option';option.setAttribute('aria-pressed',String(chosenMood===value));option.classList.toggle('selected',chosenMood===value);
           const graphic=el('span',iconStyle==='emoji'?emoji:({sun:'☀',minus:'−','cloud-rain':'☁'}[symbol]));graphic.className=iconStyle==='emoji'?'kappy-emoji-symbol':'kappy-classic-symbol';
           option.append(graphic,el('strong',label));

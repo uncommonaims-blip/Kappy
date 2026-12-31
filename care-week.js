@@ -1,5 +1,6 @@
 // "See the week": one simple chart per Tap & Track item, with anything that needs attention first.
 import {el} from './hours-view.js?v=0.9.38-beta';
+import {isoDay} from './calendar-days.js?v=0.9.38-beta';
 import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.38-beta';
 const NS='http://www.w3.org/2000/svg';
 const marks={
@@ -20,7 +21,7 @@ const PLOT=132,LABEL=32;
 const flagOf=day=>day.state==='above'||day.state==='below'?(day.far?'bad':'watch'):null;
 const rangeText=(item,r)=>Number(r.low)===Number(r.high)?quantity(item,Number(r.high))+' a day':Number(r.low)+' to '+quantity(item,Number(r.high))+' a day';
 
-function chart(week,footer){
+function chart(week,footer,onPick){
   const {item,range,days}=week,plot=el('div');plot.className='kappy-week-plot';
   const bars=item.measure==='amount',max=Math.max(range?Number(range.high):0,...days.map(d=>d.value||0),1),px=v=>Math.round(v/max*PLOT);
   if(bars&&range){const band=el('span');band.className='kappy-week-band';band.style.bottom=LABEL+px(Number(range.low))+'px';band.style.height=Math.max(px(Number(range.high))-px(Number(range.low)),4)+'px';plot.append(band)}
@@ -33,20 +34,21 @@ function chart(week,footer){
     else if(bars){const bar=el('span',px(day.value)>=22?String(Math.round(day.value*100)/100)+(day.partial?'+':''):'');bar.className='kappy-week-bar';bar.style.height=Math.max(px(day.value),6)+'px';bar.style.background=item.color;b.append(bar)}
     else{const dot=el('span',day.value===1?'✓':String(day.value));dot.className='kappy-week-dot';dot.style.background=item.color;b.append(dot)}
     const letter=el('span',day.date.toLocaleDateString('en-US',{weekday:'narrow'}));letter.className='kappy-week-letter';b.append(letter);
-    b.onclick=()=>{const again=picked===b;picked?.setAttribute('aria-pressed','false');picked=again?null:b;if(picked)b.setAttribute('aria-pressed','true');footer.textContent=picked?dayDetail(item,day):usual};
+    b.onclick=()=>{const again=picked===b;picked?.setAttribute('aria-pressed','false');picked=again?null:b;if(picked)b.setAttribute('aria-pressed','true');footer.textContent=picked?dayDetail(item,day):usual;onPick(picked?day:null)};
+    b.dataset.day=day.key;
     plot.append(b);
   }
   return plot;
 }
 
-export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithInfo,onBack}){
-  let offset=0,request=0,ranges=[];
+export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithInfo,fixes,onBack}){
+  let offset=0,request=0,ranges=[],open=null;
   const read=async promise=>{const {data,error}=await promise;if(error)throw error;return data};
   const back=el('button','‹ Tap & Track');back.type='button';back.className='kappy-week-back';back.onclick=onBack;
-  const [title,info]=titleWithInfo('This week','Green check: in range on most days. Yellow triangle: in range about half the days, or too few records to tell. Red circle: out of range on most days. A dashed circle means nobody recorded anything, so Kappy doesn’t know. Agree on each range with the doctor. Tap any day to see its details.');
+  const [title,info]=titleWithInfo('This week','Green check: in range on most days. Yellow triangle: in range about half the days, or too few records to tell. Red circle: out of range on most days. A dashed circle means nobody recorded anything, so Kappy doesn’t know. Agree on each range with the doctor. Tap any day to see its entries and fix a mistake.');
   const heading=title.querySelector('h3'),dates=el('p'),nav=el('div'),body=el('div');
   nav.className='kappy-week-nav';dates.className='kappy-week-dates';
-  const arrow=(text,label,step)=>{const b=el('button',text);b.type='button';b.setAttribute('aria-label',label);b.onclick=()=>{offset+=step;load()};return b};
+  const arrow=(text,label,step)=>{const b=el('button',text);b.type='button';b.setAttribute('aria-label',label);b.onclick=()=>{offset+=step;open=null;load()};return b};
   const previous=arrow('‹','Previous week',-1),next=arrow('›','Next week',1),middle=el('div');middle.append(title,dates);nav.append(previous,middle,next);
   host.replaceChildren(back,nav,info,body);
 
@@ -79,7 +81,11 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
       const head=el('div'),icon=el('span',item.emoji),words=el('div');head.className='kappy-week-head';icon.className='kappy-week-icon';icon.style.background=item.tint;icon.setAttribute('aria-hidden','true');
       words.append(el('h4',item.name),el('p',week.reason));head.append(icon,words);if(week.level)head.append(symbol(week.level,40,true));
       const footer=el('p',range?'Range: '+rangeText(item,range):'No range set');footer.className='kappy-week-foot';footer.setAttribute('aria-live','polite');
-      card.append(head,chart(week,footer),footer);if(canSetRanges)card.append(rangeForm(item,range));
+      // Tapping a day lists what was recorded, so a mistake can be fixed where it shows.
+      const entries=el('div');entries.className='kappy-entries';
+      const plot=chart(week,footer,day=>{open=day&&{item:item.key,day:day.key};entries.replaceChildren(...(day?events.filter(e=>e.activity_key===item.key&&isoDay(new Date(e.occurred_at))===day.key).reverse().map(e=>fixes.row(e,load,false)):[]))});
+      card.append(head,plot,footer,entries);if(open?.item===item.key)plot.querySelector('[data-day="'+open.day+'"]')?.click();
+      if(canSetRanges)card.append(rangeForm(item,range));
       body.append(card);
     }
   }
@@ -90,7 +96,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
     if(!body.children.length)body.append(el('p','Loading…'));
     try{
       const [events,set]=await Promise.all([
-        read(client.from('kappy_activity_events').select('activity_key,occurred_at,amount').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
+        read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
         read(client.from('kappy_care_ranges').select('activity_key,low,high').eq('team_id',teamId))
       ]);
       if(mine!==request)return;ranges=set;draw(events,start);
