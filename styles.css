@@ -527,3 +527,6 @@
 #live-workspace .kappy-open-meal button{min-height:52px;padding:10px 14px;border:0;border-radius:14px;background:#174737;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 /* With three choices, the camera gets its own line */
 #live-workspace .kappy-activity-status button:first-of-type:has(~ button ~ button){flex-basis:100%}
+/* Entries by someone who was not on shift, and the question before saving one. */
+#live-workspace .kappy-entry-words .kappy-off-shift{align-self:flex-start;margin-top:3px;padding:2px 9px;border-radius:999px;background:#fff0cf;color:#6b4700;font-weight:700}
+#live-workspace .kappy-off-shift-card p{margin:0;font-size:17px;line-height:1.45}

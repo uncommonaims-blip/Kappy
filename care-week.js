@@ -1,7 +1,7 @@
 // "See the week": one simple chart per Tap & Track item, with anything that needs attention first.
-import {el} from './hours-view.js?v=0.9.40-beta';
-import {dayKeyOf} from './care-fixes.js?v=0.9.40-beta';
-import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.40-beta';
+import {el} from './hours-view.js?v=0.9.41-beta';
+import {dayKeyOf} from './care-fixes.js?v=0.9.41-beta';
+import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.41-beta';
 const NS='http://www.w3.org/2000/svg';
 const marks={
   good:{word:'On track',fill:'#1c8a3c',ink:'#fff',shape:'M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22z',mark:'M7 12.5l3.5 3.5 6.7-7.4'},
@@ -96,7 +96,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
     if(!body.children.length)body.append(el('p','Loading…'));
     try{
       const [events,set,log]=await Promise.all([
-        read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,photo_before,photo_after').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
+        read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,off_shift,photo_before,photo_after').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
         read(client.from('kappy_care_ranges').select('activity_key,low,high').eq('team_id',teamId)),
         fixes.changes()
       ]);
