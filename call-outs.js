@@ -1,4 +1,4 @@
-import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.36-beta';
+import {isoDay,shiftTimes} from './calendar-days.js?v=0.9.37-beta';
 const DAYS=14;
 // A caregiver's way out of a shift: one button, then which shift, then a confirm. Kappy looks for someone else right away.
 export async function mountCallOuts(client,host,user,teamId,onChange=()=>{}){

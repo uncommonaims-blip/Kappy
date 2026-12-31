@@ -229,7 +229,7 @@
 #live-workspace .kappy-custom-activity input{min-width:0;flex:1}
 #live-workspace .kappy-activity-status{min-height:1.3em;margin-top:12px}
 #live-workspace .kappy-activity-log{border-top:1px solid #dbe8dc;margin-top:14px;padding-top:12px}
-#live-workspace .kappy-activity-log p{margin:6px 0;font-size:13px}
+#live-workspace .kappy-activity-log p{margin:6px 0;font-size:15px}
 
 /* Familiar, accessible real-time team chat */
 #live-workspace .kappy-chat{display:flex;flex-direction:column;gap:12px;min-height:440px}
@@ -473,5 +473,23 @@
 #live-workspace .kappy-range form p{grid-column:1/-1}
 #live-workspace .kappy-hours form label.kappy-check{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:48px;margin:12px 0}
 #live-workspace .kappy-hours form label.kappy-check input{flex:none;width:28px;min-width:0;height:28px;min-height:0;margin:0}
+
+/* One entry per line, with Edit or Put back beside it */
+#live-workspace .kappy-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 0;border-top:1px solid #e3ece3}
+#live-workspace .kappy-entry p{margin:0;font-size:15px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+#live-workspace .kappy-entry small{font-size:13px;color:#4b6656}
+#live-workspace .kappy-opener-body .kappy-entry small{display:block}
+#live-workspace .kappy-entry button,#live-workspace .kappy-show-more{flex:none;min-height:44px;padding:8px 16px;border:1.5px solid #7d9c86;border-radius:13px;background:#eaf2e8;color:#174737;font-size:15px;font-weight:700;cursor:pointer}
+#live-workspace .kappy-show-more{width:100%;margin-top:10px}
+#live-workspace .kappy-entries:not(:empty){margin-top:10px}
+#live-workspace .kappy-activity-status{flex-wrap:wrap}
+#live-workspace .kappy-activity-status span{flex:1 1 130px}
+#live-workspace .kappy-activity-status button.kappy-quiet{background:#fff;color:#174737;border:1.5px solid #7d9c86}
+#live-workspace .kappy-details button.kappy-remove{min-height:50px;border:1.5px solid #c98b8b;border-radius:13px;background:#fff;color:#9a2b2b;font-size:16px;font-weight:700}
+#live-workspace .kappy-details .kappy-details-actions button.kappy-danger{background:#9a2b2b}
+/* Two buttons sit side by side under the message; one stays beside it. */
+#live-workspace .kappy-activity-status span:has(~ button ~ button){flex-basis:100%}
+#live-workspace .kappy-activity-status button:not(:only-of-type){flex:1}
+#live-workspace .kappy-mood-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
 #live-workspace dialog.kappy-member-profile>button{display:block;width:100%;min-height:48px;margin:10px 0 0;border-radius:11px;border:1px solid #7d9c86;background:#fffdf8;color:#174737;font-weight:700}
 #live-workspace dialog.kappy-member-profile>.kappy-title-row{margin-top:18px}
