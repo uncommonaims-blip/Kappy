@@ -1,7 +1,7 @@
 // "See the week": one simple chart per Tap & Track item, with anything that needs attention first.
-import {el} from './hours-view.js?v=0.9.38-beta';
-import {isoDay} from './calendar-days.js?v=0.9.38-beta';
-import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.38-beta';
+import {el} from './hours-view.js?v=0.9.39-beta';
+import {dayKeyOf} from './care-fixes.js?v=0.9.39-beta';
+import {careItems,weekStart,weekDays,summarize,dayDetail,quantity} from './care-items.js?v=0.9.39-beta';
 const NS='http://www.w3.org/2000/svg';
 const marks={
   good:{word:'On track',fill:'#1c8a3c',ink:'#fff',shape:'M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22z',mark:'M7 12.5l3.5 3.5 6.7-7.4'},
@@ -65,7 +65,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
       store(()=>client.from('kappy_care_ranges').upsert({team_id:teamId,activity_key:item.key,low:a,high:b,updated_by:userId,updated_at:new Date().toISOString()},{onConflict:'team_id,activity_key'}))};
     wrap.append(form);return wrap;
   }
-  function draw(events,start){
+  function draw(events,start,log){
     const order={bad:0,watch:1,good:2},weeks=careItems.map(item=>summarize(item,events,ranges.find(r=>r.activity_key===item.key),start)).sort((a,b)=>(order[a.level]??3)-(order[b.level]??3));
     body.replaceChildren();
     const top=el('div');top.className='kappy-week-top';
@@ -83,7 +83,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
       const footer=el('p',range?'Range: '+rangeText(item,range):'No range set');footer.className='kappy-week-foot';footer.setAttribute('aria-live','polite');
       // Tapping a day lists what was recorded, so a mistake can be fixed where it shows.
       const entries=el('div');entries.className='kappy-entries';
-      const plot=chart(week,footer,day=>{open=day&&{item:item.key,day:day.key};entries.replaceChildren(...(day?events.filter(e=>e.activity_key===item.key&&isoDay(new Date(e.occurred_at))===day.key).reverse().map(e=>fixes.row(e,load,false)):[]))});
+      const plot=chart(week,footer,day=>{open=day&&{item:item.key,day:day.key};entries.replaceChildren(...(day?[...events,...log.removed.filter(e=>e.occurred_at)].filter(e=>e.activity_key===item.key&&dayKeyOf(e)===day.key).sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at)).map(e=>fixes.row(e,{before:log.before,after:load})):[]))});
       card.append(head,plot,footer,entries);if(open?.item===item.key)plot.querySelector('[data-day="'+open.day+'"]')?.click();
       if(canSetRanges)card.append(rangeForm(item,range));
       body.append(card);
@@ -95,11 +95,12 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
     heading.textContent=offset===0?'This week':offset===-1?'Last week':'Week of '+short(start);dates.textContent=short(days[0])+' to '+short(days[6]);next.disabled=offset>=0;
     if(!body.children.length)body.append(el('p','Loading…'));
     try{
-      const [events,set]=await Promise.all([
+      const [events,set,log]=await Promise.all([
         read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
-        read(client.from('kappy_care_ranges').select('activity_key,low,high').eq('team_id',teamId))
+        read(client.from('kappy_care_ranges').select('activity_key,low,high').eq('team_id',teamId)),
+        fixes.changes()
       ]);
-      if(mine!==request)return;ranges=set;draw(events,start);
+      if(mine!==request)return;ranges=set;draw(events,start,log);
     }catch{
       if(mine!==request)return;const retry=el('button','The week did not load. Try again');retry.type='button';retry.onclick=load;body.replaceChildren(retry);
     }

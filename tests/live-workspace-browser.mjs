@@ -108,44 +108,47 @@ try{
  await press('💩 BM');await shot('bm-details');await card.getByRole('button',{name:'Normal'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
  await page.waitForFunction(()=>db.kappy_activity_events.at(-1).details==='Normal');
 
- // A mistaken tap comes off with Remove, after a confirmation, and can be put back.
- const bar=page.locator('.kappy-activity-status'),recent=page.locator('.kappy-activity-log'),confirmed=card.getByRole('button',{name:'Remove',exact:true});
- await page.getByRole('button',{name:'🍽️ Ate a meal',exact:true}).tap();await bar.getByText(/Ate a meal recorded at/).waitFor();assert.equal(await count(),5);await shot('after-tap-remove');
- await bar.getByRole('button',{name:'Remove'}).tap();await card.getByText(/can put it back until January 11/).waitFor();await shot('remove-confirm');
- await card.getByRole('button',{name:'Cancel'}).tap();assert.equal(await count(),5,'Cancel removes nothing');
- await bar.getByRole('button',{name:'Remove'}).tap();await confirmed.tap();await bar.getByText('Ate a meal removed').waitFor();
- assert.equal(await count(),4);assert.equal(await recent.getByText('Ate a meal').count(),0,'it leaves the list');
- await bar.getByRole('button',{name:'Put it back'}).tap();await bar.getByText('Ate a meal is back').waitFor();assert.equal(await count(),5);
+ // Undo takes back the last tap, and Restore brings it back.
+ const bar=page.locator('.kappy-activity-panel>.kappy-activity-status'),list=page.locator('.kappy-opener',{hasText:'See and fix entries'}),entry=t=>list.locator('.kappy-entry',{hasText:t});
+ await page.getByRole('button',{name:'🍽️ Ate a meal',exact:true}).tap();await bar.getByText(/Ate a meal recorded at/).waitFor();assert.equal(await count(),5);await shot('after-tap-undo');
+ await bar.getByRole('button',{name:'Undo'}).tap();await bar.getByText('Ate a meal removed').waitFor();assert.equal(await count(),4);
+ await bar.getByRole('button',{name:'Restore'}).tap();await bar.getByText('Ate a meal restored').waitFor();assert.equal(await count(),5);
 
- // Correcting starts from what was saved, and an untouched time stays exactly as it was.
- const find=key=>page.evaluate(k=>db.kappy_activity_events.find(r=>r.activity_key===k),key),was=await find('water');
- await recent.getByRole('button',{name:/^Edit Had water/}).scrollIntoViewIfNeeded();await shot('recent-activity');
- await recent.getByRole('button',{name:/^Edit Had water/}).tap();
- assert.equal(await card.getByRole('button',{name:'2 cups'}).getAttribute('aria-pressed'),'true','the saved amount is filled in');
- await card.getByRole('button',{name:'½ cup'}).tap();await shot('correct-water');await card.getByRole('button',{name:'Save',exact:true}).tap();await bar.getByText('Had water corrected').waitFor();
- const now=await find('water');assert.equal(now.amount,.5);assert.equal(now.occurred_at,was.occurred_at);await recent.getByText(/½|0\.5 cups.*\(corrected\)/).waitFor();
- await recent.getByRole('button',{name:/^Edit BM/}).tap();assert.equal(await card.getByRole('button',{name:'Normal'}).getAttribute('aria-pressed'),'true');
- await card.getByLabel('Note (optional)').fill('After lunch');await card.getByLabel('When').fill('2026-12-28T09:15');await card.getByRole('button',{name:'Save',exact:true}).tap();await bar.getByText('BM corrected').waitFor();
- assert.deepEqual([(await find('bm')).details,(await find('bm')).occurred_at],['Normal · After lunch','2026-12-28T14:15:00.000Z']);
- await page.evaluate(()=>{window.refuse=true});await recent.getByRole('button',{name:/^Edit BM/}).tap();await card.getByRole('button',{name:'Loose'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
- await card.getByText('You cannot change this entry.').waitFor();await page.evaluate(()=>{window.refuse=false});await card.getByRole('button',{name:'Cancel'}).tap();
- // Caregivers get no Edit on other people's entries, or on their own after 7 days.
- await page.evaluate(()=>{for(const [id,author_id,created_at] of [['theirs','day','2026-12-28T14:00:00Z'],['week-old','me','2026-12-20T14:00:00Z']])db.kappy_activity_events.push({id,team_id:'t',author_id,activity_key:'custom_x',activity_label:id,occurred_at:'2026-12-20T14:00:00Z',created_at})});
-
- // Check-ins work the same way. "Not great" is saved as a word the database accepts.
- await page.getByRole('button',{name:'😟 Not great'}).tap();await page.getByRole('button',{name:'Save check-in'}).tap();
- const checks=page.locator('section',{has:page.getByRole('heading',{name:'Recent check-ins'})}).last();await checks.getByText('Not great').last().waitFor();
+ // One list holds taps and check-ins. "Not great" is saved as a word the database accepts.
+ await page.getByRole('button',{name:'😟 Not great'}).tap();await page.getByText('Add details (optional)').tap();await page.getByLabel('Steps (optional)').fill('1200');
+ await page.getByRole('button',{name:'Save check-in'}).tap();await page.getByText('Check-in saved').waitFor();
  assert.equal(await page.evaluate(()=>db.kappy_wellbeing[0].mood),'low');
- await recent.getByText('week-old').waitFor();assert.equal(await recent.getByRole('button',{name:/^Edit (theirs|week-old)/}).count(),0);
- await checks.getByRole('button',{name:/^Edit Check-in/}).tap();await card.getByRole('button',{name:'😊 Good'}).tap();await card.getByLabel('Steps (optional)').fill('1200');await shot('correct-checkin');
- await card.getByRole('button',{name:'Save',exact:true}).tap();await checks.getByText('Good · 1200 steps').waitFor();
- await checks.getByRole('button',{name:/^Edit Check-in/}).tap();await card.getByRole('button',{name:'Remove this entry'}).tap();await confirmed.tap();await checks.getByText('No check-ins yet.').waitFor();
- // The history shows how each entry was, and puts removed ones back.
- await page.getByText('Corrected and removed entries').tap();await page.getByText('Removed by you, Dec 28').waitFor();assert.equal(await page.getByText('Before it was corrected by you, Dec 28').count(),3);
- await page.getByText('Corrected and removed entries').scrollIntoViewIfNeeded();await page.evaluate(()=>scrollBy(0,500));await shot('changes');
- await page.getByRole('button',{name:/^Put back Check-in/}).tap();await checks.getByText('Good · 1200 steps').waitFor();await page.getByText('Removed by you, Dec 28').waitFor({state:'detached'});
+ // Caregivers cannot change other people's entries, or their own after 7 days.
+ await page.evaluate(()=>{for(const [id,author_id,created_at] of [['theirs','day','2026-12-28T14:00:00Z'],['week-old','me','2026-12-20T14:00:00Z']])db.kappy_activity_events.push({id,team_id:'t',author_id,activity_key:'custom_x',activity_label:id,occurred_at:'2026-12-20T14:00:00Z',created_at})});
+ assert.equal(await list.locator('.kappy-entry').count(),0,'the list starts closed');await list.getByText('See and fix entries').tap();
+ await list.getByRole('heading',{name:'Today, Dec 28'}).waitFor();assert.match(await entry('Check-in').innerText(),/Not great · 1,200 steps/);assert.match(await entry('Had water').innerText(),/10:00\sAM · 2 cups/);
+ for(const t of ['theirs','week-old'])assert.equal(await entry(t).getByRole('button').count(),0,t+' cannot be changed');
+ for(const b of [entry('BM').getByRole('button',{name:/^Edit/}),entry('BM').getByRole('button',{name:/^Remove/})]){const r=await b.boundingBox();assert.ok(r.height>=44&&r.width>=44,'easy to tap')}
+
+ // The red X removes at once; the row stays put with Restore.
+ await entry('BM').getByRole('button',{name:/^Remove BM/}).tap();await entry('BM').getByText('Removed by you. Restore until Jan 11').waitFor();assert.equal(await count(),6);
+ await list.scrollIntoViewIfNeeded();await page.evaluate(()=>document.querySelector('.kappy-activity-panel>.kappy-opener').scrollIntoView());await shot('entries-list');
+ await entry('BM').getByRole('button',{name:/^Restore BM/}).tap();await entry('BM').getByRole('button',{name:/^Remove BM/}).waitFor();assert.equal(await count(),7);
+
+ // Tapping an entry corrects it. It starts from what was saved, and an untouched time stays exactly as it was.
+ const find=key=>page.evaluate(k=>db.kappy_activity_events.find(r=>r.activity_key===k),key),was=await find('water');
+ await entry('Had water').getByRole('button',{name:/^Edit/}).tap();
+ assert.equal(await card.getByRole('button',{name:'2 cups'}).getAttribute('aria-pressed'),'true','the saved amount is filled in');
+ await card.getByRole('button',{name:'½ cup'}).tap();await shot('correct-water');await card.getByRole('button',{name:'Save',exact:true}).tap();await entry('Had water').getByText('0.5 cups (corrected)').waitFor();
+ assert.deepEqual([(await find('water')).amount,(await find('water')).occurred_at],[.5,was.occurred_at]);
+ await entry('Had water').getByRole('button',{name:/^Edit/}).tap();await card.getByText('Before you corrected it: Dec 28, 10:00 AM · 2 cups').waitFor();await card.getByRole('button',{name:'Cancel'}).tap();
+ await entry('BM').getByRole('button',{name:/^Edit/}).tap();assert.equal(await card.getByRole('button',{name:'Normal'}).getAttribute('aria-pressed'),'true');
+ await card.getByLabel('Note (optional)').fill('After lunch');await card.getByLabel('When').fill('2026-12-28T09:15');await card.getByRole('button',{name:'Save',exact:true}).tap();await entry('BM').getByText(/9:15\sAM · Normal · After lunch/).waitFor();
+ assert.equal((await find('bm')).occurred_at,'2026-12-28T14:15:00.000Z');
+ await page.evaluate(()=>{window.refuse=true});await entry('BM').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'Loose'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await card.getByText('You cannot change this entry.').waitFor();await page.evaluate(()=>{window.refuse=false});await card.getByRole('button',{name:'Cancel'}).tap();
+ await entry('Check-in').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'😊 Good'}).tap();await card.getByLabel('Steps (optional)').fill('1500');await shot('correct-checkin');
+ await card.getByRole('button',{name:'Save',exact:true}).tap();await entry('Check-in').getByText('Good · 1,500 steps (corrected)').waitFor();
+ await page.evaluate(()=>{db.kappy_activity_events.push(...Array.from({length:35},(_,i)=>({id:'e'+i,team_id:'t',author_id:'me',activity_key:'walk',activity_label:'Went for a walk',occurred_at:'2026-12-01T12:00:00Z',created_at:'2026-12-01T12:00:00Z'})))});
+ await tab('home');await tab('wellbeing');await list.getByText('See and fix entries').tap();await list.getByText('See and fix entries').tap();await list.getByRole('button',{name:'Show earlier'}).tap();
+ await page.waitForFunction(()=>document.querySelectorAll('.kappy-entry').length>30);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
- await page.evaluate(()=>{db.kappy_activity_events=[]});
+ await page.evaluate(()=>{db.kappy_activity_events=[]});await list.getByText('See and fix entries').tap();
 
  // The week: nothing is judged until a range is set, and problems come first.
  await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});
@@ -168,10 +171,10 @@ try{
  await naps.getByRole('button',{name:/^Wednesday/}).tap();await naps.getByText('Wednesday: 110 minutes, far above range').waitFor();
  // A mistake is fixed where it shows, and the chart follows.
  await naps.locator('.kappy-entry').scrollIntoViewIfNeeded();await shot('week-day-entries');
- await naps.getByRole('button',{name:'Edit nap, Dec 23, 12:00 PM'}).tap();await card.getByRole('button',{name:'30 min',exact:true}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
+ await naps.getByRole('button',{name:/^Edit nap, Dec 23, 12:00 PM/}).tap();await card.getByRole('button',{name:'30 min',exact:true}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();
  await naps.getByText('Wednesday: 30 minutes, in range').waitFor();await naps.getByText('(corrected)').waitFor();
- await naps.getByRole('button',{name:'Edit nap, Dec 23, 12:00 PM'}).tap();await card.getByRole('button',{name:'Remove this entry'}).tap();await confirmed.tap();
- await naps.getByText('Wednesday: no record').waitFor();assert.equal(await naps.locator('.kappy-entry').count(),0);
+ await naps.getByRole('button',{name:'Remove nap, Dec 23, 12:00 PM'}).tap();await naps.getByText('Wednesday: no record').waitFor();
+ await naps.getByRole('button',{name:'Restore nap, Dec 23, 12:00 PM'}).tap();await naps.getByText('Wednesday: 30 minutes, in range').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  if(process.env.SHOTS){await page.mouse.move(0,0);await naps.getByRole('button',{name:/^Wednesday/}).tap();const bar=await page.addStyleTag({content:'html #live-workspace .kappy-live-nav.kappy-live-nav{display:none!important}*{-webkit-tap-highlight-color:transparent}'});await page.waitForTimeout(400);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SHOTS+'/week.png',fullPage:true});await bar.evaluate(n=>n.remove())}
  await page.getByRole('button',{name:'‹ Tap & Track'}).tap();assert.equal(await about.isVisible(),true);

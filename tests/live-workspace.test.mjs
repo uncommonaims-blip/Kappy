@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const workspace=readFileSync(new URL('../live-workspace.js',import.meta.url),'utf8')+readFileSync(new URL('../calendar-days.js',import.meta.url),'utf8');
+const workspace=readFileSync(new URL('../live-workspace.js',import.meta.url),'utf8')+readFileSync(new URL('../calendar-days.js',import.meta.url),'utf8')+readFileSync(new URL('../care-fixes.js',import.meta.url),'utf8');
 const auth=readFileSync(new URL('../auth.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 test('live workspace is mounted only for a signed-in user',()=>{

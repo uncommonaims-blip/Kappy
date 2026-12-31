@@ -1,14 +1,14 @@
 import {mountAiPilot} from './ai-pilot.js';
 import {mountCommunicationCoach} from './communication-guardian.js?v=0.9.17';
-import {showWorkLimits} from './work-limits.js?v=0.9.38-beta';
-import {mountTeamNotifications} from './team-notifications.js?v=0.9.38-beta';
-import { mountWorkRecords } from "./work-records.js?v=0.9.38-beta";
-import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.38-beta";
-import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.38-beta';
-import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.38-beta';
-import {tapOrHold,openDetails} from './care-details.js?v=0.9.38-beta';
-import {careFixes,moods} from './care-fixes.js?v=0.9.38-beta';
-import {mountCareWeek} from './care-week.js?v=0.9.38-beta';
+import {showWorkLimits} from './work-limits.js?v=0.9.39-beta';
+import {mountTeamNotifications} from './team-notifications.js?v=0.9.39-beta';
+import { mountWorkRecords } from "./work-records.js?v=0.9.39-beta";
+import { isoDay, monthOf, onDay, describeEntry, loadMonth } from "./calendar-days.js?v=0.9.39-beta";
+import {loadDeletedTeams,deletedTeams,deleteTeam} from './team-deletion.js?v=0.9.39-beta';
+import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.39-beta';
+import {tapOrHold,openDetails} from './care-details.js?v=0.9.39-beta';
+import {careFixes,moods} from './care-fixes.js?v=0.9.39-beta';
+import {mountCareWeek} from './care-week.js?v=0.9.39-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
   host.replaceChildren();
@@ -266,20 +266,11 @@ export function mountLiveWorkspace(client, host, user) {
           })
           .subscribe(status=>{chatConnection.textContent=status==='SUBSCRIBED'?'● Live':status==='CHANNEL_ERROR'||status==='TIMED_OUT'?'Offline · reopen chat to retry':'Connecting…'});
       }else{chatConnection.textContent='Refresh to see new messages'}
-      const wellbeing=el('section'),checkList=el('div');wellbeing.append(el('h3','Recent check-ins'),checkList);panes.wellbeing.append(wellbeing);
-      async function loadChecks(){
-        try{
-          const checks=await call(client.from('kappy_wellbeing').select('id,author_id,observed_on,steps,mood,created_at,corrected_at').eq('team_id',teamId).order('observed_on',{ascending:false}).order('created_at',{ascending:false}).limit(15));
-          checkList.replaceChildren(...checks.map(c=>fixes.row(c)));
-          if(!checks.length)checkList.append(el('p','No check-ins yet.'));
-        }catch{checkList.replaceChildren(el('p','Recent check-ins did not load.'))}
-      }
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. To fix a mistake, tap Edit next to the entry under Recent activity.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
-      const activityLog=el('div');activityLog.className='kappy-activity-log';
       const activityKey='kappy-custom-activities:'+user.id+':'+teamId;
       let customActivities=[];try{const parsed=JSON.parse(localStorage.getItem(activityKey)||'[]');if(Array.isArray(parsed))customActivities=parsed.filter(x=>x&&typeof x.label==='string'&&typeof x.key==='string').slice(0,12)}catch{}
       let activityBusy=false;
@@ -310,9 +301,8 @@ export function mountLiveWorkspace(client, host, user) {
         try{
           const now=new Date().toISOString(),row=await saveActivity(item,{occurred_at:now});
           const add=el('button','Add details');add.type='button';add.onclick=()=>detailsFor(item,row.id);
-          const undo=el('button','Remove');undo.type='button';undo.className='kappy-quiet';undo.onclick=()=>fixes.remove(row);
-          activityStatus.replaceChildren(el('span',item.label+' recorded at '+timeOf(now)),undo,add);
-          await loadActivityLog();
+          const say=sayIn(activityStatus);say(item.label+' recorded at '+timeOf(now),fixes.undoButton(say,row,entries.load),add);
+          await entries.load();
         }catch{activityStatus.textContent='Not saved. Check your connection and try again.'}
         finally{activityBusy=false;button.disabled=false}
       }
@@ -323,7 +313,7 @@ export function mountLiveWorkspace(client, host, user) {
           if(id){const rows=await call(activityTable().update(record).eq('id',id).select('id'));if(!rows.length)throw Error('Too late to change')}
           else await saveActivity(item,record);
           activityStatus.textContent=id?'Details added to '+item.label:item.label+' recorded at '+timeOf(record.occurred_at);
-          await loadActivityLog();
+          await entries.load();
         }});
       }
       async function recentMedications(){
@@ -332,27 +322,16 @@ export function mountLiveWorkspace(client, host, user) {
           return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
         }catch{return []}
       }
-      let shownEvents=20;
-      async function loadActivityLog(){
-        try{
-          const events=await call(activityTable().select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(shownEvents));
-          activityLog.replaceChildren(el('h4','Recent activity'),...events.map(e=>fixes.row(e)));
-          if(!events.length)activityLog.append(el('p','No activities recorded yet.'));
-          if(events.length===shownEvents){const more=el('button','Show earlier');more.type='button';more.className='kappy-show-more';more.onclick=()=>{more.disabled=true;shownEvents+=20;loadActivityLog()};activityLog.append(more)}
-        }catch{activityLog.replaceChildren(el('p','Recent activity did not load.'))}
-      }
-      const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications,
-        say:(text,button)=>activityStatus.replaceChildren(el('span',text),...(button?[button]:[])),
-        changed:()=>Promise.all([loadActivityLog(),loadChecks(),changeList.reload()])});
-      const changeList=fixes.changes();
+      const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications}),entries=fixes.entryList();
+      const sayIn=bar=>(text,...buttons)=>bar.replaceChildren(el('span',text),...buttons);
       const seeWeek=el('button','See the week');seeWeek.type='button';seeWeek.className='kappy-see-week';
       const weekPanel=el('section');weekPanel.className='kappy-week';weekPanel.hidden=true;
       // The week takes over the screen, so there is only one thing to read at a time.
       const showWeek=open=>{for(const part of panes.wellbeing.children)if(part!==weekPanel)part.hidden=open;weekPanel.hidden=!open;window.scrollTo?.(0,0)};
-      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>showWeek(false)})};
-      activityPanel.append(activityGrid,activityStatus,seeWeek,addActivity,customForm,activityLog);
-      panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(changeList,weekPanel);
-      drawActivities();loadActivityLog();loadChecks();
+      seeWeek.onclick=()=>{showWeek(true);mountCareWeek({client,host:weekPanel,teamId,userId:user.id,titleWithInfo,fixes,canSetRanges:participants.some(m=>m.user_id===user.id&&['admin','family'].includes(m.role)),onBack:()=>{showWeek(false);entries.load()}})};
+      activityPanel.append(activityGrid,activityStatus,seeWeek,entries.box,addActivity,customForm);
+      panes.wellbeing.prepend(activityPanel);panes.wellbeing.append(weekPanel);
+      drawActivities();
       const wf=el('form');wf.className='kappy-checkin-form';
       const preferenceKey='kappy-checkin-icons:'+user.id;
       let iconStyle='emoji';try{iconStyle=localStorage.getItem(preferenceKey)==='classic'?'classic':'emoji'}catch{}
@@ -383,9 +362,9 @@ export function mountLiveWorkspace(client, host, user) {
       const dateLabel=el('label','Date');const observed=el('input');observed.type='date';observed.required=true;observed.value=new Date().toLocaleDateString('en-CA');dateLabel.append(observed);
       const stepsLabel=el('label','Steps (optional)');const steps=el('input');steps.type='number';steps.min=0;steps.max=200000;steps.placeholder='Leave blank if unknown';stepsLabel.append(steps);
       const more=el('details');more.className='kappy-checkin-more';more.append(el('summary','Add details (optional)'),dateLabel,stepsLabel);wf.append(more);
-      const save=el('button','Save check-in');save.type='submit';save.className='kappy-checkin-save';wf.append(save);
-      wellbeing.prepend(wf);
-      wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;try{await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}));await refresh()}catch(err){root.append(message('Check-in not saved: '+err.message))}finally{save.disabled=false}});
+      const save=el('button','Save check-in');save.type='submit';save.className='kappy-checkin-save';const checkStatus=el('p');checkStatus.setAttribute('role','status');checkStatus.className='kappy-activity-status';wf.append(save,checkStatus);
+      weekPanel.before(wf);
+      wf.addEventListener('submit',async e=>{e.preventDefault();if(!chosenMood){const first=moodOptions.querySelector('button');first.focus();return}save.disabled=true;const say=sayIn(checkStatus);try{const row=await call(client.from('kappy_wellbeing').insert({team_id:teamId,author_id:user.id,observed_on:observed.value,mood:chosenMood,steps:steps.value===''?null:Number(steps.value)}).select('id,author_id,observed_on,steps,mood,created_at').single());chosenMood='';steps.value='';renderMood();say('Check-in saved',fixes.undoButton(say,row,entries.load));await entries.load()}catch{say('Not saved. Check your connection and try again.')}finally{save.disabled=false}});
       await mountTeamNotifications(client,panes.calendar,user,teamId,()=>calendarReload());
       const team=el('section');team.append(el('h3','Care circle members'));const memberData=await call(client.rpc('kappy_member_directory',{p_team:teamId}));const backups=new Set((await call(client.from('kappy_members').select('user_id,backup').eq('team_id',teamId))).filter(m=>m.backup).map(m=>m.user_id));const roleName=r=>({admin:'Care Steward',payroll_manager:'Payroll Coordinator',family:'Family',caregiver:'Caregiver'}[r]||r);
       const isAdmin=memberData.some(m=>m.user_id===user.id&&m.role==='admin');

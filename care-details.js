@@ -1,5 +1,5 @@
 // The details card for a Tap & Track button: opened by a long press, or by "Add details" after a tap.
-import {el,pickerValue} from './hours-view.js?v=0.9.38-beta';
+import {el,pickerValue} from './hours-view.js?v=0.9.39-beta';
 
 // Runs onTap for a tap and onHold for a long press, and never both.
 export function tapOrHold(button,onTap,onHold,wait=500){
@@ -37,8 +37,8 @@ export function cardActions({card,form},label,work){
 }
 
 // save receives {amount,details,occurred_at}; occurred_at is left out when the tap is already saved.
-// With a record, the card starts from what it says and changes it; remove adds a button for taking it away.
-export function openDetails(host,{title,item,saved=false,recent=[],record:old=null,save,remove}){
+// With a record, the card starts from what it says and changes it; note is an extra line above Save.
+export function openDetails(host,{title,item,saved=false,recent=[],record:old=null,note:extra,save}){
   const opened=openCard(host,title),{card,form}=opened;
   let amount=old?.amount==null?null:Number(old.amount),word='',written=old?.details||'';
   if(item?.words){const [first,...rest]=written.split(' · ');if(item.words.includes(first)){word=first;written=rest.join(' · ')}}
@@ -70,6 +70,7 @@ export function openDetails(host,{title,item,saved=false,recent=[],record:old=nu
   }else form.append(field('Note (optional)',note));
   let when=null;
   if(!saved){when=el('input');when.type='datetime-local';when.required=true;when.value=pickerValue(old?.occurred_at||Date.now());when.max=pickerValue(Date.now());form.append(field('When',when))}
+  if(extra)form.append(extra);
   const shown=when?.value;
   cardActions(opened,'Save',async()=>{
     const text=item?.list?note.value.split('\n').map(x=>x.trim()).filter(Boolean).join('\n'):[word,note.value.trim()].filter(Boolean).join(' · ');
@@ -79,7 +80,5 @@ export function openDetails(host,{title,item,saved=false,recent=[],record:old=nu
     if(when)record.occurred_at=when.value!==shown?new Date(when.value).toISOString():old?old.occurred_at:new Date().toISOString();
     await save(record);
   });
-  if(remove)form.append(removeButton(card,remove));
   return card;
 }
-export function removeButton(card,remove){const b=el('button','Remove this entry');b.type='button';b.className='kappy-remove';b.onclick=()=>{card.close();remove()};return b}
