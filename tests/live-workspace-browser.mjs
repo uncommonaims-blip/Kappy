@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const files={'/styles.css':'text/css','/assets/kappy-sprt(1).png':'image/png'};
-for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','care-shift'])files['/'+f+'.js']='text/javascript';
+for(const f of ['supabase/functions/_shared/weekly-statement','live-workspace','calendar-days','schedule-requests','shift-offers','call-outs','work-limits','ai-pilot','communication-guardian','team-notifications','hours-view','work-records','calendar-billing','monthly-statements','payments','pay-approvals','team-deletion','care-items','care-details','care-week','care-fixes','meal-photos','clock'])files['/'+f+'.js']='text/javascript';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://x').pathname;
  if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><div id="kappy-app"><section id="live-workspace"></section></div>')}
@@ -23,14 +23,17 @@ try{
   const shifts=Array.from({length:70},(_,n)=>{const s=Date.UTC(2026,11,20,13)+n*432e5;return {id:'s'+String(n).padStart(2,'0'),team_id:'t',created_by:'admin',assigned_to:n%2?'night':'day',kind:'shift',status:'approved',title:'Care shift',starts_at:new Date(s).toISOString(),ends_at:new Date(s+432e5).toISOString()}});
   const people=[['me','Test Me'],['day','Test Day'],['night','Test Night']];
   const db=window.db={kappy_teams:[{id:'t',name:'Test house'}],kappy_calendar_entries:shifts,kappy_messages:[],kappy_members:people.map(([user_id])=>({team_id:'t',user_id,role:'caregiver'}))};
+  // Until the clock's own test, everyone counts as on shift.
+  const offShift=at=>Boolean(window.clockOn)&&!(db.kappy_clock_entries||[]).some(c=>c.user_id==='me'&&(!c.ended_at||(at>=c.started_at&&at<=c.ended_at)));
   const from=table=>{
    let rows=[...(db[table]||[])],one=false;const q={};
-   for(const m of ['select','order','limit','is','filter','match','in','neq'])q[m]=()=>q;
+   for(const m of ['select','order','limit','filter','match','in','neq'])q[m]=()=>q;
    q.eq=(k,v)=>{rows=rows.filter(r=>!(k in r)||r[k]===v);return q};
+   q.is=(k,v)=>{if(table==='kappy_clock_entries')rows=rows.filter(r=>(r[k]??null)===v);return q};
    q.lt=(k,v)=>{rows=rows.filter(r=>r[k]<v);return q};q.gt=(k,v)=>{rows=rows.filter(r=>r[k]>v);return q};
    q.range=(a,b)=>{rows=rows.slice(a,b+1);return q};q.maybeSingle=()=>{one=true;return q};
    q.gte=(k,v)=>{rows=rows.filter(r=>r[k]>=v);return q};q.single=q.maybeSingle;
-   q.insert=row=>{const saved={id:crypto.randomUUID(),created_at:new Date().toISOString(),...(['kappy_activity_events','kappy_wellbeing'].includes(table)?{off_shift:Boolean(window.offShift)}:{}),...row};(db[table]??=[]).push(saved);rows=[saved];return q};
+   q.insert=row=>{const saved={id:crypto.randomUUID(),created_at:new Date().toISOString(),...(['kappy_activity_events','kappy_wellbeing'].includes(table)?{off_shift:offShift(row.occurred_at)}:{}),...row};(db[table]??=[]).push(saved);rows=[saved];return q};
    let change=null;q.update=patch=>{change=()=>rows.forEach(r=>Object.assign(r,patch));return q};q.delete=()=>{change=()=>{db[table]=db[table].filter(r=>!rows.includes(r))};return q};
    q.upsert=row=>{db[table]=(db[table]||[]).filter(r=>!(r.team_id===row.team_id&&r.activity_key===row.activity_key));db[table].push(row);rows=[row];return q};
    q.then=(ok,bad)=>{change?.();return Promise.resolve(window.failCalendar&&table==='kappy_calendar_entries'?{error:Error('offline')}:{count:0,data:one?rows[0]??null:rows}).then(ok,bad)};
@@ -50,7 +53,12 @@ try{
    if(name==='kappy_remove_care_entry'){const t=table[args.p_kind],before=db[t].find(r=>r.id===args.p_id);db[t]=db[t].filter(r=>r!==before);log.unshift({change_id:log.length+1,kind:args.p_kind,action:'removed',actor:'me',changed_at:new Date().toISOString(),before,restore_until:'2027-01-11T15:00:00Z'});return {data:log[0].change_id}}
    if(name==='kappy_restore_care_entry'){const c=log.find(c=>c.change_id===args.p_change);db[table[c.kind]].push(c.before);db.log=log.filter(x=>x!==c);return {data:null}}
    if(name==='kappy_set_meal_photo'){if(window.refuse)return {error:{code:'P0001',message:'This meal is no longer here'}};db.kappy_activity_events.find(r=>r.id===args.p_id)['photo_'+args.p_when]=args.p_path;return {data:null}}
-   if(name==='kappy_on_shift'){(window.asked??=[]).push(args.p_at);return window.shiftDown?{error:Error('offline')}:{data:!window.offShift}}
+   if(name==='kappy_on_shift'){(window.asked??=[]).push(args.p_at);return window.shiftDown?{error:Error('offline')}:{data:!offShift(args.p_at)}}
+   // Stands in for the clock's own rules, which the database tests check.
+   if(name.includes('clock')){const all=db.kappy_clock_entries??=[],now=new Date().toISOString(),open=all.find(c=>!c.ended_at),one=all.find(c=>c.id===args.p_id);
+    if(name==='kappy_clock_in'){const started_at=args.p_at||now;if(open)open.ended_at=started_at;const c={id:crypto.randomUUID(),team_id:'t',user_id:'me',started_at,ended_at:null,created_at:now};all.push(c);return {data:{...c}}}
+    if(name==='kappy_clock_out'){open.ended_at=now;return {data:{...open}}}
+    if(name==='kappy_correct_clock')Object.assign(one,{started_at:args.p_start,ended_at:args.p_end,corrected_at:now});else all.splice(all.indexOf(one),1);return {data:null}}
    if(name==='kappy_care_changes')return {data:log};
    return {data:people.map(([user_id,display_name])=>({user_id,display_name,role:db.role||'caregiver'}))};
   };
@@ -183,13 +191,34 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'nothing runs off the side');
  await page.evaluate(()=>{db.kappy_activity_events=[]});await list.getByText('See and fix entries').tap();
 
- // Off shift: Kappy asks before saving, "Record anyway" saves and marks it, and the question waits an hour before it returns.
- await page.evaluate(()=>{window.offShift=true;db.kappy_wellbeing=[]});const water=page.getByRole('button',{name:'💧 Had water',exact:true}),anyway=card.getByRole('button',{name:'Record anyway'});
- await water.tap();await card.getByRole('heading',{name:'You’re not on shift right now'}).waitFor();assert.equal(await count(),0,'nothing is saved before the answer');await shot('off-shift-ask');
+ // The clock. One tap clocks in when nobody is on it; taking over from someone asks first.
+ const iso=t=>'2026-12-28T'+t+':00.000Z',clock=page.locator('.kappy-clock'),clocks=()=>page.evaluate(()=>db.kappy_clock_entries),offClock=()=>page.evaluate(()=>{window.clockOn=true;db.kappy_clock_entries=[]});
+ await offClock();await tab('home');await clock.getByText('Nobody is clocked in').waitFor();
+ await clock.getByRole('button',{name:'Clock in'}).tap();await clock.getByText('You’re on the clock').waitFor();await clock.getByText(/Clocked in at 10:00\sAM/).waitFor();await shot('clock-on');
+ await clock.getByRole('button',{name:'Undo'}).tap();await clock.getByText('Nobody is clocked in').waitFor();assert.equal((await clocks()).length,0);
+ await page.evaluate(started_at=>{db.kappy_clock_entries=[{id:'c1',team_id:'t',user_id:'day',started_at,ended_at:null,created_at:started_at}]},iso('13:00'));
+ await tab('home');await clock.getByText('Test Day is on the clock').waitFor();await clock.getByText(/Since 8:00\sAM/).waitFor();
+ await clock.getByRole('button',{name:'Clock in'}).tap();await card.getByText('Clocking in ends Test Day’s shift').waitFor();await shot('clock-take-over');assert.equal((await clocks()).length,1,'nothing changes before the answer');
+ await card.getByRole('button',{name:'Cancel'}).tap();assert.equal((await clocks())[0].ended_at,null);
+ await clock.getByRole('button',{name:'Clock in'}).tap();await card.getByLabel('I started').fill('2026-12-28T09:30');await card.getByRole('button',{name:'Clock in'}).tap();await clock.getByText(/Since 9:30\sAM/).waitFor();
+ assert.deepEqual((await clocks()).map(c=>[c.user_id,c.started_at,c.ended_at]),[['day',iso('13:00'),iso('14:30')],['me',iso('14:30'),null]]);
+ await clock.getByRole('button',{name:'Change time'}).tap();await card.getByLabel('Started').fill('2026-12-28T09:45');await card.getByRole('button',{name:'Save',exact:true}).tap();await clock.getByText(/Since 9:45\sAM/).waitFor();
+ await clock.getByRole('button',{name:'Clock out'}).tap();await clock.getByText(/Clocked out at 10:00\sAM/).waitFor();await clock.getByText('Nobody is clocked in').waitFor();
+ await page.evaluate(()=>{db.kappy_clock_entries=[{id:'c2',team_id:'t',user_id:'me',started_at:'2026-12-27T13:00:00.000Z',ended_at:null,created_at:'2026-12-27T13:00:00.000Z'}]});await tab('home');await clock.getByText('Did you forget to clock out?').waitFor();
+ await tab('payroll');const times=page.locator('.kappy-opener',{hasText:'See and fix clock times'});await times.getByText('See and fix clock times').tap();await times.getByText('still on the clock').waitFor();
+ await times.getByRole('button',{name:/^Correct/}).tap();await card.getByLabel(/^Finished/).fill('2026-12-27T20:00');await card.getByRole('button',{name:'Save',exact:true}).tap();await times.getByText('12 hours (corrected)').waitFor();await times.scrollIntoViewIfNeeded();await shot('clock-times');
+ page.once('dialog',d=>d.accept());await times.getByRole('button',{name:/^Remove/}).tap();await times.getByText('No clock times yet.').waitFor();
+
+ // Not clocked in: Kappy asks before saving. Clocking in saves it unmarked; "Record anyway" marks it, and the question waits an hour.
+ await page.evaluate(()=>{db.kappy_wellbeing=[]});await offClock();await tab('wellbeing');const water=page.getByRole('button',{name:'💧 Had water',exact:true}),anyway=card.getByRole('button',{name:'Record anyway'});
+ await water.tap();await card.getByRole('heading',{name:'You’re not clocked in'}).waitFor();assert.equal(await count(),0,'nothing is saved before the answer');await shot('off-shift-ask');
  await card.getByRole('button',{name:'Cancel'}).tap();await bar.getByText('Had water not recorded').waitFor();assert.equal(await count(),0);
+ await page.evaluate(started_at=>{db.kappy_clock_entries=[{id:'c3',team_id:'t',user_id:'day',started_at,ended_at:null}]},iso('13:00'));await water.tap();await card.getByText('Clocking in ends Test Day’s shift.').waitFor();
+ await card.getByRole('button',{name:'Clock in and save'}).tap();await bar.getByText(/Had water recorded at/).waitFor();assert.deepEqual([await count(),(await last()).off_shift,(await clocks())[0].ended_at],[1,false,iso('15:00')]);
+ await offClock();await page.evaluate(()=>{db.kappy_activity_events=[]});
  await press('💧 Had water');await card.getByRole('button',{name:'1 cup',exact:true}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await anyway.waitFor();
  assert.ok((await page.evaluate(()=>asked.at(-1))).startsWith('2026-12-28T15:00'),'the time of the care is checked too');
- await card.last().getByRole('button',{name:'Cancel'}).tap();await card.getByText('Not saved yet.').waitFor();assert.equal(await count(),0,'the details stay open and unsaved');
+ await card.last().getByRole('button',{name:'Cancel'}).tap();await card.getByText('Not saved yet.',{exact:true}).waitFor();assert.equal(await count(),0,'the details stay open and unsaved');
  await card.getByRole('button',{name:'Save',exact:true}).tap();await anyway.tap();await bar.getByText(/Had water recorded at 10:00\sAM, off shift/).waitFor();assert.deepEqual([await count(),(await last()).amount],[1,1]);
  await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===2);assert.equal(await card.count(),0,'not asked again right away');
  await page.clock.setFixedTime(new Date('2026-12-28T16:01:00Z'));await page.getByRole('button',{name:'😊 Good'}).tap();await page.getByRole('button',{name:'Save check-in'}).tap();await anyway.tap();await page.getByText('Check-in saved, off shift').waitFor();
@@ -197,8 +226,7 @@ try{
  // Fixing an entry needs no shift, and a failed check never blocks a record.
  await page.clock.setFixedTime(new Date('2026-12-28T17:02:00Z'));await entry('1 cup').getByRole('button',{name:/^Edit/}).tap();await card.getByRole('button',{name:'2 cups'}).tap();await card.getByRole('button',{name:'Save',exact:true}).tap();await entry('2 cups').waitFor();
  await page.evaluate(()=>{window.shiftDown=true});await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===3);assert.equal(await card.count(),0);
- await page.evaluate(()=>{window.offShift=window.shiftDown=false});await water.tap();await page.waitForFunction(()=>db.kappy_activity_events.length===4);assert.equal((await last()).off_shift,false);
- await page.evaluate(()=>{db.kappy_activity_events=[];db.kappy_wellbeing=[]});await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));await list.getByText('See and fix entries').tap();
+ await page.evaluate(()=>{window.clockOn=window.shiftDown=false;db.kappy_activity_events=[];db.kappy_wellbeing=[]});await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));await list.getByText('See and fix entries').tap();
 
  // The week: nothing is judged until a range is set, and problems come first.
  await page.evaluate(()=>{const add=(activity_key,day,amount)=>db.kappy_activity_events.push({id:crypto.randomUUID(),team_id:'t',author_id:'me',activity_key,activity_label:activity_key,occurred_at:`2026-12-${day}T17:00:00.000Z`,amount});

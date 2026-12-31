@@ -1,4 +1,5 @@
 import {el,money,hoursText,dayText,rangeText} from './hours-view.js?v=0.9.41-beta';
+import {clockedDuring} from './clock.js?v=0.9.41-beta';
 // Lists hour changes and extra work that caregivers entered, for the Care Steward to approve or decline.
 export async function mountPayApprovals(client,section,teamId,refresh){
  const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
@@ -11,6 +12,8 @@ export async function mountPayApprovals(client,section,teamId,refresh){
  ]);
  if(!amendments.length&&!work.length){box.append(el('p','No pay changes are waiting for you.'));return}
  box.append(el('h2','Pay changes to approve ('+(amendments.length+work.length)+')'),status);
+ const from=amendments.map(a=>a.shift.starts_at).sort()[0],clock=from?await q(client.from('kappy_clock_entries').select('user_id,started_at,ended_at').eq('team_id',teamId).gt('ended_at',from)):[];
+ const clockedText=a=>{const c=clockedDuring({...a.shift,worker_id:a.worker_id},clock);return c?rangeText(c.start,c.end)+' ('+hoursText(hours(c.start,c.end))+')':'no clock times'};
  const name=id=>roster.find(m=>m.user_id===id)?.display_name||'Former member';
  const hours=(a,b)=>((Date.parse(b)-Date.parse(a))/3600000).toFixed(2);
  const item=(who,lines,review)=>{
@@ -20,6 +23,7 @@ export async function mountPayApprovals(client,section,teamId,refresh){
  };
  for(const a of amendments)item(name(a.worker_id),[
   'Scheduled: '+rangeText(a.shift.starts_at,a.shift.ends_at)+' ('+hoursText(hours(a.shift.starts_at,a.shift.ends_at))+')',
+  'Clocked: '+clockedText(a),
   'Reported: '+rangeText(a.actual_start,a.actual_end)+' ('+hoursText(hours(a.actual_start,a.actual_end))+')',
   'Reason: '+a.reason
  ],ok=>client.rpc('kappy_review_amendment',{p_shift:a.shift_id,p_start:a.actual_start,p_end:a.actual_end,p_approve:ok}));

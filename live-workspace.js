@@ -9,7 +9,7 @@ import {careItems,itemFor,describeDetails} from './care-items.js?v=0.9.41-beta';
 import {tapOrHold,openDetails} from './care-details.js?v=0.9.41-beta';
 import {careFixes,moods} from './care-fixes.js?v=0.9.41-beta';
 import {mealPhotos} from './meal-photos.js?v=0.9.41-beta';
-import {careShift} from './care-shift.js?v=0.9.41-beta';
+import {teamClock} from './clock.js?v=0.9.41-beta';
 import {mountCareWeek} from './care-week.js?v=0.9.41-beta';
 // Private beta workspace: all reads and writes use the signed-in Supabase session and RLS.
 export function mountLiveWorkspace(client, host, user) {
@@ -67,7 +67,7 @@ export function mountLiveWorkspace(client, host, user) {
         const pane=el('section');pane.className='care-pane';pane.dataset.pane=id;const heading=el('h2');heading.className='kappy-page-heading';heading.append(sprite(id),document.createTextNode(name));pane.append(heading);content.append(pane);panes[id]=pane;
       }
       // One-time notices belong to the screen they appeared on, so they go away when you move on.
-      function openTab(id){activeTab=id;for(const n of root.querySelectorAll('.kappy-notice'))n.remove();if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();activate()}
+      function openTab(id){activeTab=id;for(const n of root.querySelectorAll('.kappy-notice'))n.remove();if(id==='messages'){chatOpen=false;directName='';inboxReset?.()}if(id==='calendar')calendarReload?.();if(id==='home')document.dispatchEvent(new Event('kappy-clock'));activate()}
       function activate(){for(const [id,pane] of Object.entries(panes))pane.hidden=id!==activeTab;for(const b of nav.querySelectorAll('button')){const selected=b.dataset.liveTab===activeTab;b.setAttribute('aria-current',selected?'page':'false');b.classList.toggle('active',selected)}window.scrollTo?.(0,0)}
       if(host.dataset.initialTab){activeTab=host.dataset.initialTab;delete host.dataset.initialTab}activate();
       // Four clear entry points, with the existing live screens one tap away.
@@ -90,6 +90,7 @@ export function mountLiveWorkspace(client, host, user) {
       home.append(choices);
       const help=el('p','Need to see the team? Tap Team below.');help.className='kappy-home-help';home.append(help);
       const participants=await call(client.rpc('kappy_member_directory',{p_team:teamId}));
+      const clock=teamClock({client,host:root,teamId,userId:user.id,people:participants});home.querySelector('.kappy-home-intro').before(clock.box);await clock.load();
       // Single-surface calendar: tap for details, hold to choose a range, then tap an action.
       const calendarPane=panes.calendar;
       const monthCard=el('section');monthCard.className='care-month-card kappy-compact-calendar';
@@ -270,7 +271,7 @@ export function mountLiveWorkspace(client, host, user) {
       }else{chatConnection.textContent='Refresh to see new messages'}
       // Tap & Track: fast, timestamped activities, with per-caregiver display preferences.
       const activityPanel=el('section');activityPanel.className='kappy-activity-panel';
-      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. For a meal, you can take a photo before eating and another after, so the team can see how much was eaten. Only the care team can see them. If no shift of yours is on the calendar right now, Kappy asks first and marks the entry “Off shift”. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
+      activityPanel.append(...titleWithInfo('Tap & Track','Tap what happened. Kappy records the time automatically. To add details, such as how much water or which medication, press and hold the button, or tap “Add details” after a tap. For a meal, you can take a photo before eating and another after, so the team can see how much was eaten. Only the care team can see them. If you are not clocked in, Kappy asks first, and you can still record it, marked “Off shift”. To fix a mistake, tap Undo, or open “See and fix entries”. There, tap an entry to correct it, or tap the red X to remove it. A removed entry can be restored for 14 days.'));
       const activityGrid=el('div');activityGrid.className='kappy-activity-grid';
       const activityStatus=el('p');activityStatus.setAttribute('role','status');activityStatus.className='kappy-activity-status';
       const activityKey='kappy-custom-activities:'+user.id+':'+teamId;
@@ -332,7 +333,7 @@ export function mountLiveWorkspace(client, host, user) {
           return [...new Set(rows.flatMap(r=>(r.details||'').split('\n')).filter(Boolean))].slice(0,6);
         }catch{return []}
       }
-      const mayRecord=careShift({client,host:root,teamId,userId:user.id}),offShift=row=>row.off_shift?', off shift':'';
+      const {mayRecord}=clock,offShift=row=>row.off_shift?', off shift':'';
       const photos=mealPhotos({client,host:root,teamId,userId:user.id}),meals=photos.openMeals(()=>{activityStatus.textContent='Photo saved with the meal';return reloadCare()});
       const fixes=careFixes({client,host:root,teamId,userId:user.id,people:participants,recentMedications,photos}),entries=fixes.entryList(meals.load);
       const reloadCare=()=>Promise.all([entries.load(),meals.load()]);

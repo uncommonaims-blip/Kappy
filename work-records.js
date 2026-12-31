@@ -3,6 +3,7 @@ import {mountMonthlyStatements} from './monthly-statements.js?v=0.9.41-beta';
 import {mountPayments} from './payments.js?v=0.9.41-beta';
 import {el,money,hoursText,plural,dayText,opener,totals} from './hours-view.js?v=0.9.41-beta';
 import {mountPayApprovals} from './pay-approvals.js?v=0.9.41-beta';
+import {clockTimes} from './clock.js?v=0.9.41-beta';
 // Work Records beta. Never trust UI-only permissions: Supabase RLS is authoritative.
 export async function mountWorkRecords(client,host,user,teamId){
  host.replaceChildren();
@@ -38,6 +39,7 @@ export async function mountWorkRecords(client,host,user,teamId){
  const manager=role==='admin'||role==='payroll_manager';
  if(role==='admin')await mountPayApprovals(client,section,teamId,()=>mountWorkRecords(client,host,user,teamId));
  await mountCalendarBilling(client,section,user,teamId,members,role==='admin');
+ if(role==='admin'||role==='caregiver')section.append(clockTimes({client,host:section,teamId,userId:user.id,steward:role==='admin',nameOf:name}));
  const card=el('section'),lastDay=new Date(weekStart+'T12:00:00Z');lastDay.setUTCDate(lastDay.getUTCDate()+6);card.className='card';
  card.append(el('h2','Added this week'),el('p',dayText(weekStart)+' to '+dayText(lastDay.toISOString().slice(0,10))));section.append(card);
  const sum=(list,value)=>list.reduce((n,x)=>n+value(x),0),hours=x=>Number(x.hours),pay=x=>Number(x.hours)*Number(x.hourly_rate),cost=x=>Number(x.amount);
