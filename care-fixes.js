@@ -17,7 +17,7 @@ const whenOf=e=>isCheck(e)?shortDay(e.observed_on+'T12:00:00'):shortDay(e.occurr
 const moreOf=e=>isCheck(e)?moodText(e.mood)+(e.steps==null?'':' · '+Number(e.steps).toLocaleString('en-US')+' steps'):describeDetails(e);
 const problemOf=err=>err?.code==='P0001'?err.message+'.':'Not saved. Check your connection and try again.';
 
-export function careFixes({client,host,teamId,userId,people,recentMedications}){
+export function careFixes({client,host,teamId,userId,people,recentMedications,photos}){
   const call=async promise=>{const {data,error}=await promise;if(error)throw error;return data};
   const steward=people.some(p=>p.user_id===userId&&p.role==='admin');
   const nameFor=id=>id===userId?'you':people.find(p=>p.user_id===id)?.display_name||'a former member';
@@ -51,8 +51,9 @@ export function careFixes({client,host,teamId,userId,people,recentMedications}){
       cardActions(card,'Save',async()=>{await call(client.rpc('kappy_correct_checkin',{p_id:e.id,p_on:date.value,p_mood:mood,p_steps:steps.value===''?null:Number(steps.value)}));await after()});return;
     }
     const recent=e.activity_key==='medication'?await recentMedications():[];
-    openDetails(host,{title:'Correct '+e.activity_label,item:itemFor(e.activity_key),record:e,recent,note:was,save:async r=>{
-      await call(client.rpc('kappy_correct_activity',{p_id:e.id,p_at:r.occurred_at,p_amount:r.amount,p_details:r.details}));await after();
+    const pictures=e.activity_key==='meal'?photos.field(e):null;
+    openDetails(host,{title:'Correct '+e.activity_label,photos:pictures,item:itemFor(e.activity_key),record:e,recent,note:was,save:async r=>{
+      await call(client.rpc('kappy_correct_activity',{p_id:e.id,p_at:r.occurred_at,p_amount:r.amount,p_details:r.details}));await pictures?.save(e);await after();
     }});
   }
   // One entry: its name, time and value, which open the details when tapped, and a red X. A removed one stays in place with Restore.
@@ -72,10 +73,11 @@ export function careFixes({client,host,teamId,userId,people,recentMedications}){
       words.type='button';words.setAttribute('aria-label','Edit '+nameOf(e)+', '+whenOf(e)+(moreOf(e)?', '+moreOf(e):''));words.onclick=()=>edit(e,before?.(e.id),after);
       act('✕','Remove','kappy-x',()=>removeEntry(e));
     }
+    const strip=!e.removed&&photos.strip(e);if(strip)line.append(strip);
     line.append(problem);return line;
   }
   // The drop-down: everything recorded, newest first, under a heading for each day.
-  function entryList(){
+  function entryList(changed){
     const list=el('div'),box=opener('See and fix entries',list);
     let size=PAGE,request=0,acted=null;
     async function load(){
@@ -83,7 +85,7 @@ export function careFixes({client,host,teamId,userId,people,recentMedications}){
       if(!list.children.length)list.append(el('p','Loading…'));
       try{
         const [taps,checks,log]=await Promise.all([
-          call(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(size)),
+          call(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,photo_before,photo_after').eq('team_id',teamId).order('occurred_at',{ascending:false}).limit(size)),
           call(client.from('kappy_wellbeing').select('id,author_id,observed_on,steps,mood,created_at,corrected_at').eq('team_id',teamId).order('observed_on',{ascending:false}).order('created_at',{ascending:false}).limit(size)),
           changes()
         ]);
@@ -94,13 +96,13 @@ export function careFixes({client,host,teamId,userId,people,recentMedications}){
         for(const e of shown){
           const key=dayKeyOf(e);
           if(key!==day){day=key;const date=new Date(key+'T12:00:00');rows.push(el('h4',(key===today?'Today, ':key===yesterday?'Yesterday, ':date.toLocaleDateString('en-US',{weekday:'long'})+', ')+shortDay(date)))}
-          rows.push(row(e,{before:log.before,after:()=>{acted=e.id;return load()}}));
+          rows.push(row(e,{before:log.before,after:()=>{acted=e.id;changed?.();return load()}}));
         }
         if(!rows.length)rows.push(el('p','Nothing recorded yet.'));
         if(all.length>size||taps.length===size||checks.length===size){const more=el('button','Show earlier');more.type='button';more.className='kappy-show-more';more.onclick=()=>{more.disabled=true;size+=PAGE;load()};rows.push(more)}
         list.replaceChildren(...rows);
         // Keep the keyboard and screen reader on the entry that was just changed.
-        if(acted){list.querySelector('[data-entry="'+acted+'"] button:last-of-type')?.focus({preventScroll:true});acted=null}
+        if(acted){list.querySelector('[data-entry="'+acted+'"] :is(.kappy-x,.kappy-restore)')?.focus({preventScroll:true});acted=null}
       }catch{if(mine===request){const retry=el('button','The list did not load. Try again');retry.type='button';retry.className='kappy-show-more';retry.onclick=load;list.replaceChildren(retry)}}
     }
     box.addEventListener('toggle',load);return {box,load};

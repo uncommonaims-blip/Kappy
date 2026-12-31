@@ -38,7 +38,7 @@ export function cardActions({card,form},label,work){
 
 // save receives {amount,details,occurred_at}; occurred_at is left out when the tap is already saved.
 // With a record, the card starts from what it says and changes it; note is an extra line above Save.
-export function openDetails(host,{title,item,saved=false,recent=[],record:old=null,note:extra,save}){
+export function openDetails(host,{title,item,photos,saved=false,recent=[],record:old=null,note:extra,save}){
   const opened=openCard(host,title),{card,form}=opened;
   let amount=old?.amount==null?null:Number(old.amount),word='',written=old?.details||'';
   if(item?.words){const [first,...rest]=written.split(' · ');if(item.words.includes(first)){word=first;written=rest.join(' · ')}}
@@ -59,6 +59,7 @@ export function openDetails(host,{title,item,saved=false,recent=[],record:old=nu
     form.append(row,field('Another amount, in '+item.unit,other));
   }
   if(item?.words)form.append(chips(item.words.map(w=>[w]),it=>{word=word===it[0]?'':it[0]},it=>word===it[0]).row);
+  if(photos)form.append(photos.element);
   if(item?.list){
     const lines=()=>note.value.split('\n').map(x=>x.trim()).filter(Boolean);
     note.rows=3;note.placeholder='Name and dose, one per line';
@@ -74,7 +75,7 @@ export function openDetails(host,{title,item,saved=false,recent=[],record:old=nu
   const shown=when?.value;
   cardActions(opened,'Save',async()=>{
     const text=item?.list?note.value.split('\n').map(x=>x.trim()).filter(Boolean).join('\n'):[word,note.value.trim()].filter(Boolean).join(' · ');
-    if(saved&&amount===null&&!text)return 'Choose or type something first, or tap Cancel.';
+    if(saved&&amount===null&&!text&&!photos?.changed())return 'Choose or type something first, or tap Cancel.';
     const record={amount,details:text||null};
     // An untouched time keeps its seconds, so saving other changes never moves the record.
     if(when)record.occurred_at=when.value!==shown?new Date(when.value).toISOString():old?old.occurred_at:new Date().toISOString();

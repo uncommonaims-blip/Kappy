@@ -96,7 +96,7 @@ export function mountCareWeek({client,host,teamId,userId,canSetRanges,titleWithI
     if(!body.children.length)body.append(el('p','Loading…'));
     try{
       const [events,set,log]=await Promise.all([
-        read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
+        read(client.from('kappy_activity_events').select('id,author_id,activity_key,activity_label,occurred_at,created_at,amount,details,corrected_at,photo_before,photo_after').eq('team_id',teamId).gte('occurred_at',start.toISOString()).lt('occurred_at',end.toISOString()).in('activity_key',careItems.map(x=>x.key)).order('occurred_at',{ascending:false}).limit(1000)),
         read(client.from('kappy_care_ranges').select('activity_key,low,high').eq('team_id',teamId)),
         fixes.changes()
       ]);
